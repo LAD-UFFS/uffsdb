@@ -29,6 +29,8 @@ double get_inteiro(char []);
 
 double convertD(char c[]);
 
+int validaData(const char *data);
+
 void clear();
 
 /*

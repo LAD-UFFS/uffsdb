@@ -28,6 +28,7 @@
 #define ERRO_LEITURA_DADOS_DELETADOS -20
 #define ERRO_INDEX_NULL -21
 #define ERRO_LEITURA_DADOS_ATUALIZADOS -22
+#define ERRO_NO_TIPO_DATE -23
 
 // ERROS ponteiro
 
@@ -57,6 +58,7 @@
 #define TAMANHO_NOME_TABELA 20     // Tamanho do nome da tabela.
 #define TAMANHO_NOME_ARQUIVO 20    // Tamanho do nome do arquivo.
 #define TAMANHO_NOME_INDICE 40     // Tamanho do nome do arquivo de indice.
+#define TAMANHO_DATE 11            // Tamanho do tipo DATE (YYYY-MM-DD + '\0').
 #define QTD_DB 100
 #define LEN_DB_NAME 20
 #define LEN_DB_NAME_IO (LEN_DB_NAME << 1)

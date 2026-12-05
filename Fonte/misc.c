@@ -68,6 +68,7 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
         switch (s[count].tipo)
         {
         case 'S':
+        case 'T':
             x = 0;
             while (pagina->data[pos_aux] != '\0')
             {
@@ -169,7 +170,7 @@ void help()
     printf("\nDROP DATABASE NOME;\t\t\t\t- Exclui um banco de dados\n");
     printf("\nCREATE TABLE NOME (\t\t\t\t- O comando CREATE TABLE define uma nova tabela com as seguintes características:\n");
     printf("\tcolumn1 type [attribute][,\t\t  1. Um tipo de dado especificado por 'type', que pode ser um dos seguintes valores:\n");
-    printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char}.\n");
+    printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char, date}.\n");
     printf("\tcolumnN type [attribute]]\t\t  2. Um ou mais atributos opcionais, representados por 'attribute', que podem incluir:\n");
     printf(");\t\t\t\t\t\t     • PRIMARY KEY: Define a coluna como chave primária (PK)\n");
     printf("\t\t\t\t\t\t     • REFERENCES NOME(COLUMN) ou FOREIGN KEY (COLUMN) REFERENCES NOME(COLUMN):\n");
@@ -340,6 +341,39 @@ double convertD(char u[])
     // Soma inteiro com decimal.ss
 }
 ///
+int validaData(const char *data)
+{
+    if (data == NULL || strlen(data) != 10)
+        return 0;
+
+    if (data[4] != '-' || data[7] != '-')
+        return 0;
+
+    for (int i = 0; i < 10; i++)
+    {
+        if (i == 4 || i == 7)
+            continue;
+        if (!isdigit((unsigned char)data[i]))
+            return 0;
+    }
+
+    int ano = (data[0] - '0') * 1000 + (data[1] - '0') * 100 + (data[2] - '0') * 10 + (data[3] - '0');
+    int mes = (data[5] - '0') * 10 + (data[6] - '0');
+    int dia = (data[8] - '0') * 10 + (data[9] - '0');
+
+    if (ano < 1 || mes < 1 || mes > 12 || dia < 1)
+        return 0;
+
+    int diasNoMes[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if ((ano % 4 == 0 && ano % 100 != 0) || (ano % 400 == 0))
+        diasNoMes[1] = 29;
+
+    if (dia > diasNoMes[mes - 1])
+        return 0;
+
+    return 1;
+}
+
 void clear()
 {
     system("clear");

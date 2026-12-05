@@ -42,7 +42,7 @@ char buscaTipoObjecto(inf_where *iw,tupla *tuple){
   char tipo = iw->id;
   if(iw->id == OBJETO){
     char c = buscaColuna(tuple,(char *)iw->token)->tipoCampo;
-    tipo = (c == 'S' || c == 'C') ? STRING : VALUE_NUMBER;
+    tipo = (c == 'S' || c == 'C' || c == 'T') ? STRING : VALUE_NUMBER;
   }
   return tipo;
 }
@@ -171,7 +171,7 @@ void substitui(Lista *l,tupla *tuple){
       column *c = buscaColuna(tuple,(char *)(iw->token));
       iw->token = converter(c->tipoCampo,c->valorCampo);
       if(iw->token == COLUNA_NULL) iw->id = NULLA;
-      else if(c->tipoCampo == 'S' || c->tipoCampo == 'C') iw->id = STRING;
+      else if(c->tipoCampo == 'S' || c->tipoCampo == 'C' || c->tipoCampo == 'T') iw->id = STRING;
       else if(c->tipoCampo == 'I' || c->tipoCampo == 'D') iw->id = VALUE_NUMBER;
     }
     else if(iw->id == VALUE_NUMBER){//todo inteiro vai pra double.
@@ -191,7 +191,7 @@ column *buscaColuna(tupla *tuple, char *str){
 
 void *converter(char tipo,char* valor){
     if(valor == COLUNA_NULL) return COLUNA_NULL;
-    if(tipo == 'S' || tipo == 'C'){
+    if(tipo == 'S' || tipo == 'C' || tipo == 'T'){
         char *str = uffslloc(sizeof(char)*strlen(valor)+3);
         str[0] = '\0'; //não retire.
         strcat(str,"'");
