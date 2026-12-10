@@ -9,6 +9,7 @@
 #include "types.h"
 #include "buffer.h"
 #include "dictionary.h"
+#include "date.h"
 
 int cabecalho(tp_table *s, int num_reg)
 {
@@ -112,6 +113,19 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
             cria_campo((bit_pos - 1), 0, (char *)' ', 29);
             break;
 
+        case 'T':
+        {
+            while (pos_aux < *(pos_ini) + s[count].tam)
+            {
+                ci.cnum[bit_pos++] = pagina->data[pos_aux++];
+            }
+            char buf[11];
+            formatDate(ci.num, buf);
+            printf("%s", buf);
+            cria_campo((TAMANHO_NOME_CAMPO - 10), 0, (char *)' ', 20);
+            break;
+        }
+
         default:
             return ERRO_IMPRESSAO;
             break;
@@ -169,7 +183,7 @@ void help()
     printf("\nDROP DATABASE NOME;\t\t\t\t- Exclui um banco de dados\n");
     printf("\nCREATE TABLE NOME (\t\t\t\t- O comando CREATE TABLE define uma nova tabela com as seguintes características:\n");
     printf("\tcolumn1 type [attribute][,\t\t  1. Um tipo de dado especificado por 'type', que pode ser um dos seguintes valores:\n");
-    printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char}.\n");
+    printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char, date}.\n");
     printf("\tcolumnN type [attribute]]\t\t  2. Um ou mais atributos opcionais, representados por 'attribute', que podem incluir:\n");
     printf(");\t\t\t\t\t\t     • PRIMARY KEY: Define a coluna como chave primária (PK)\n");
     printf("\t\t\t\t\t\t     • REFERENCES NOME(COLUMN) ou FOREIGN KEY (COLUMN) REFERENCES NOME(COLUMN):\n");
