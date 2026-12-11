@@ -1050,6 +1050,8 @@ void printTable(char *tbl)
                 printf(" %-10s   |", " char");
             else if (tab3[l].tipo == 'D')
                 printf(" %-10s   |", " double");
+            else if (tab3[l].tipo == 'T')
+                printf(" %-10s   |", " date");
 
             printf(" %-10s ", (tab3[l].chave == PK || tab3[l].chave == FK) ? "not null" : "null");
 

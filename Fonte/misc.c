@@ -169,7 +169,7 @@ void help()
     printf("\nDROP DATABASE NOME;\t\t\t\t- Exclui um banco de dados\n");
     printf("\nCREATE TABLE NOME (\t\t\t\t- O comando CREATE TABLE define uma nova tabela com as seguintes características:\n");
     printf("\tcolumn1 type [attribute][,\t\t  1. Um tipo de dado especificado por 'type', que pode ser um dos seguintes valores:\n");
-    printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char}.\n");
+    printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char, date}.\n");
     printf("\tcolumnN type [attribute]]\t\t  2. Um ou mais atributos opcionais, representados por 'attribute', que podem incluir:\n");
     printf(");\t\t\t\t\t\t     • PRIMARY KEY: Define a coluna como chave primária (PK)\n");
     printf("\t\t\t\t\t\t     • REFERENCES NOME(COLUMN) ou FOREIGN KEY (COLUMN) REFERENCES NOME(COLUMN):\n");
@@ -343,4 +343,59 @@ double convertD(char u[])
 void clear()
 {
     system("clear");
+}
+
+/** 
+* Tipo DATE: o valor é guardado como int, a quantidade de dias desde 0001-01-01 (que vale 0) 
+*/
+
+static int diasNoMes(int mes, int ano)
+{
+    int dias[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    int bissexto = (ano % 4 == 0 && ano % 100 != 0) || ano % 400 == 0;
+
+    if (mes == 2 && bissexto)
+        return 29;
+    return dias[mes - 1];
+}
+
+int dataParaDias(const char *str, int *dias)
+{
+    int i, ano, mes, dia;
+
+    if (strlen(str) != 10)
+        return 0;
+    for (i = 0; i < 10; i++) {
+        if (i == 4 || i == 7) {
+            if (str[i] != '-')
+                return 0;
+        }
+        else if (!isdigit((unsigned char)str[i]))
+            return 0;
+    }
+
+    sscanf(str, "%4d-%2d-%2d", &ano, &mes, &dia);
+    if (ano < 1 || mes < 1 || mes > 12 || dia < 1 || dia > diasNoMes(mes, ano))
+        return 0;
+
+    // soma os dias de cada mês desde 0001-01 até o mês anterior ao da data 
+    *dias = dia - 1;
+    for (i = 0; i < (ano - 1) * 12 + (mes - 1); i++)
+        *dias += diasNoMes(i % 12 + 1, i / 12 + 1);
+    return 1;
+}
+
+void diasParaData(int dias, char *out)
+{
+    int ano = 1, mes = 1;
+
+    while (dias >= diasNoMes(mes, ano)) {
+        dias -= diasNoMes(mes, ano);
+        mes++;
+        if (mes > 12) {
+            mes = 1;
+            ano++;
+        }
+    }
+    sprintf(out, "%04d-%02d-%02d", ano, mes, dias + 1);
 }

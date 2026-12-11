@@ -1716,6 +1716,8 @@ void createTable(rc_insert *t)
                 return;
             }
         }
+        else if (t->type[i] == 'T')
+            size = sizeof(int);
         else if (t->type[i] == 'I')
             size = sizeof(int);
         else if (t->type[i] == 'D')
