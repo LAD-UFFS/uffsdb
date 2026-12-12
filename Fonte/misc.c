@@ -5,6 +5,7 @@
 #include <readline/history.h>
 
 #include "memoryContext.h"
+#include "misc.h"
 #include "macros.h"
 #include "types.h"
 #include "buffer.h"
@@ -99,6 +100,18 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
             cria_campo((TAMANHO_NOME_CAMPO - (bit_pos)), 0, (char *)' ', 24);
             break;
 
+        case 'T':
+            {
+                int dias;
+                char data[11];
+                memcpy(&dias, pagina->data + pos_aux, sizeof(int));
+                diasParaData(dias, data);
+                printf("%s", data);
+                bit_pos = sizeof(int);
+                cria_campo((TAMANHO_NOME_CAMPO - (bit_pos)), 0, (char *)' ', 28);
+                break;
+            }
+            
         case 'C':
             printf("%c", pagina->data[pos_aux]);
             if (s[count].tam < strlen(s[count].nome))

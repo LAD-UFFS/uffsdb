@@ -66,7 +66,7 @@ int allColumnsExists(rc_insert *s_insert, table *tabela)
 ////
 int typesCompatible(char table_type, char insert_type)
 {
-    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S');
+    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S')  || (table_type == 'T' && insert_type == 'S') || (table_type == 'T' && insert_type == 'T');
 }
 ////
 // Busca o tipo do valor na inserção *s_insert do valor que irá para *columnName
@@ -174,6 +174,10 @@ char *getInsertedValue(rc_insert *s_insert, char *columnName, table *tabela)
     {
         sprintf(noValue, "0.0");
     }
+     else if (tipo == 'T')
+    {
+        sprintf(noValue, "0001-01-01"); // dia 0, equivalente ao "0" do inteiro
+    }
     else
     {
         noValue[0] = '\0';
@@ -270,6 +274,14 @@ int verificaChaveFK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
                                 return SUCCESS;
                             }
                         }
+                        else if (c->tipoCampo == 'T')
+                        {
+                            int dias;
+                            if (dataParaDias(valorCampo, &dias) && *(int *)&c->valorCampo[0] == dias)
+                            {
+                                return SUCCESS;
+                            }
+                        }
                         else if (c->tipoCampo == 'C')
                         {
                             if (c->valorCampo == valorCampo)
@@ -349,6 +361,14 @@ int verificaChavePK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
                         double *nn = (double *)&c->valorCampo[0];
 
                         if (*nn == atof(valorCampo))
+                        {
+                            return ERRO_CHAVE_PRIMARIA;
+                        }
+                    }
+                    else if (c->tipoCampo == 'T')
+                    {
+                        int dias;
+                        if (dataParaDias(valorCampo, &dias) && *(int *)&c->valorCampo[0] == dias)
                         {
                             return ERRO_CHAVE_PRIMARIA;
                         }
@@ -569,6 +589,7 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             insere_indice(raiz2, auxC->valorCampo, nomeAtrib2, offset);
         }
 
+        int campoNulo = (auxC->valorCampo == COLUNA_NULL);
         if (auxC->valorCampo == COLUNA_NULL)
         {
             bufferTuple[offsetNull++] = 1;
@@ -666,6 +687,18 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             memcpy(bufferTuple + offsetBuffer, &valorChar, sizeof(char));
             offsetBuffer += sizeof(valorChar);
         }
+        else if (auxT[t].tipo == 'T')
+        { // Grava um dado do tipo date: a quantidade de dias desde 0001-01-01, como int.
+            int dias = 0;
+            if (!campoNulo && !dataParaDias(auxC->valorCampo, &dias))
+            {
+                printf("ERROR: invalid date value for column \"%s\" (expected format: YYYY-MM-DD).\n", auxC->nomeCampo);
+                erro = ERRO_NO_TIPO_DATE;
+                goto fim;
+            }
+            memcpy(bufferTuple + offsetBuffer, &dias, sizeof(dias));
+            offsetBuffer += sizeof(dias);
+        }
     }
     erro = SUCCESS;
     pagina->nrec++;
@@ -699,6 +732,7 @@ fim: // label para liberar a memória utilizada e fechar o arquivo de dados
 void insert(rc_insert *s_insert)
 {
     int i;
+    int dias; 
     table *tabela = (table *)uffslloc(sizeof(table));
     tabela->esquema = NULL;
     memset(tabela, 0, sizeof(table));
@@ -738,6 +772,11 @@ void insert(rc_insert *s_insert)
                         printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", esquema->nome, esquema->tam, (int)strlen(valor));
                         flag = 1;
                     }
+                      else if (esquema->tipo == 'T' && valor != NULL && valor != COLUNA_NULL && !dataParaDias(valor, &dias))
+                    {
+                        printf("ERROR: invalid date value for column \"%s\" (expected format: YYYY-MM-DD).\n", esquema->nome);
+                        flag = 1;
+                    }
                     else
                     {
                         colunas = insereValor(tabela, colunas, esquema->nome, valor);
@@ -772,6 +811,11 @@ void insert(rc_insert *s_insert)
                 {
                     s_insert->type[i] = 'D';
                 }
+                
+                if (s_insert->type[i] == 'S' && tabela->esquema[i].tipo == 'T')
+                {
+                    s_insert->type[i] = 'T';
+                }
 
                 if (s_insert->type[i] == tabela->esquema[i].tipo)
                 {
@@ -783,6 +827,11 @@ void insert(rc_insert *s_insert)
                     else if (tabela->esquema[i].tipo == 'S' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && (int)strlen(s_insert->values[i]) > tabela->esquema[i].tam)
                     {
                         printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", tabela->esquema[i].nome, tabela->esquema[i].tam, (int)strlen(s_insert->values[i]));
+                        flag = 1;
+                    }
+                    else if (tabela->esquema[i].tipo == 'T' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && !dataParaDias(s_insert->values[i], &dias))
+                    {
+                        printf("ERROR: invalid date value for column \"%s\" (expected format: YYYY-MM-DD).\n", tabela->esquema[i].nome);
                         flag = 1;
                     }
                     else
@@ -973,6 +1022,12 @@ void printConsulta(Lista *proj, Lista *result)
                 double *n = (double *)(ij->token);
                 printf(" %-10f ", *n);
             }
+            else if (ij->id == 'T')
+            {
+                char data[11];
+                diasParaData(*(int *)(ij->token), data);
+                printf(" %-10s ", data);
+            }
             if (j->prox)
                 printf("|");
         }
@@ -1019,6 +1074,12 @@ void adcResultado(Lista *resultado, tupla *tuple, int *indiceProj, int qtdColuna
         {
             double *n = uffslloc(sizeof(double));
             *n = *(double *)(c->valorCampo);
+            nw->token = (void *)n;
+        }
+        else if (c->tipoCampo == 'T')
+        {
+            int *n = uffslloc(sizeof(int));
+            *n = *(int *)(c->valorCampo);
             nw->token = (void *)n;
         }
         listNw[i] = nw;
@@ -1233,6 +1294,16 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
                 return 0;
             }
         }
+        
+        if (expectedType == 'T')
+        {
+            int dias;
+            if (!dataParaDias(newValue, &dias))
+            {
+                printf("ERROR: invalid date value for column \"%s\" (expected format: YYYY-MM-DD).\n", columnName);
+                return 0;
+            }
+        }
 
         if (expectedType == 'C' && strlen(newValue) > 1)
         {
@@ -1314,6 +1385,13 @@ void op_update(Lista *toUpdateTuples, inf_query *query)
                     else if (col.tipoCampo == 'D')
                     {
                         double v = atof(newValue);
+                        void *end_data = pagina->data + t->offset + 1 + offsetVal + t->ncols;
+                        memcpy(end_data, &v, tamanho);
+                    }
+                    else if (col.tipoCampo == 'T')
+                    {
+                        int v = 0;
+                        dataParaDias(newValue, &v); // já validada em validaTypesUpdate
                         void *end_data = pagina->data + t->offset + 1 + offsetVal + t->ncols;
                         memcpy(end_data, &v, tamanho);
                     }

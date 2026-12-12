@@ -880,7 +880,7 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
 
     n = strlen(valorCampo);
 
-    if (tipo == 'C')
+    if (tipo == 'C' || tipo =='T')
     {
         nTam = n;
     }
