@@ -31,6 +31,56 @@ static int integerValueOutOfRange(const char *value)
 }
 
 /* ----------------------------------------------------------------------------------------------
+    Objetivo:   Verifica se uma data está no formato YYYY-MM-DD e se representa uma data válida.
+    Parametros: String contendo a data a ser validada.
+    Retorno:    INT
+                1 - Data válida.
+                0 - Data inválida.
+   ---------------------------------------------------------------------------------------------*/
+static int validDate(const char *value)
+{
+    int year, month, day;
+    int daysInMonth[] = {
+        31, 28, 31, 30, 31, 30,
+        31, 31, 30, 31, 30, 31
+    };
+
+    if (value == NULL || strlen(value) != 10)
+        return 0;
+
+    if (value[4] != '-' || value[7] != '-')
+        return 0;
+
+    for (int i = 0; i < 10; i++)
+    {
+        if (i != 4 && i != 7 && !isdigit((unsigned char)value[i]))
+            return 0;
+    }
+
+    year = (value[0] - '0') * 1000 +
+           (value[1] - '0') * 100 +
+           (value[2] - '0') * 10 +
+           (value[3] - '0');
+
+    month = (value[5] - '0') * 10 +
+            (value[6] - '0');
+
+    day = (value[8] - '0') * 10 +
+          (value[9] - '0');
+
+    if (year < 1 || month < 1 || month > 12)
+        return 0;
+
+    if (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0))
+        daysInMonth[1] = 29;
+
+    if (day < 1 || day > daysInMonth[month - 1])
+        return 0;
+
+    return 1;
+}
+
+/* ----------------------------------------------------------------------------------------------
     Objetivo:   Recebe o nome de uma tabela e engloba as funções leObjeto() e leSchema().
     Parametros: Nome da Tabela, Objeto da Tabela e tabela.
     Retorno:    tp_table
@@ -64,9 +114,11 @@ int allColumnsExists(rc_insert *s_insert, table *tabela)
     return 1;
 }
 ////
+
+
 int typesCompatible(char table_type, char insert_type)
 {
-    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S');
+    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S') ||  (table_type == 'T' && insert_type == 'S');
 }
 ////
 // Busca o tipo do valor na inserção *s_insert do valor que irá para *columnName
@@ -1722,6 +1774,8 @@ void createTable(rc_insert *t)
             size = sizeof(double);
         else if (t->type[i] == 'C')
             size = sizeof(char);
+        else if (t->type[i] == 'T')
+            size = 10;
 
         tupleSize += size; // valor do size
         if (tupleSize > BLOCK_SIZE)
