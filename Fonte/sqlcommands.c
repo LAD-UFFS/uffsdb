@@ -558,6 +558,13 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
         if (auxC->valorCampo == COLUNA_NULL)
         {
             bufferTuple[offsetNull++] = 1;
+            if (auxT[t].tipo == 'T')
+            {
+                // Preenche com 0s o espaco de tipo Date nulo e avanca o offset para a proxima coluna
+                memset(bufferTuple + offsetBuffer, 0, auxT[t].tam);
+                offsetBuffer += auxT[t].tam;
+                continue;
+            }
             auxC->valorCampo = (char *)uffslloc(2);
 
             auxC->valorCampo[0] = '0';
@@ -1701,6 +1708,8 @@ void createTable(rc_insert *t)
             size = sizeof(double);
         else if (t->type[i] == 'C')
             size = sizeof(char);
+        else if (t->type[i] == 'T')
+            size = sizeof(int32_t);
 
         tupleSize += size; // valor do size
         if (tupleSize > BLOCK_SIZE)
