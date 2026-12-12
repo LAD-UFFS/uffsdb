@@ -67,7 +67,8 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
 
         switch (s[count].tipo)
         {
-        case 'S':
+        case TYPE_DATE: // Date aproveita a mesma lógica de String
+        case TYPE_STRING:
             x = 0;
             while (pagina->data[pos_aux] != '\0')
             {
@@ -81,7 +82,7 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
             cria_campo((TAMANHO_NOME_CAMPO - (bit_pos)), 0, (char *)' ', (30 - x));
             break;
 
-        case 'I':
+        case TYPE_INTEGER:
             while (pos_aux < *(pos_ini) + s[count].tam)
             {
                 ci.cnum[bit_pos++] = pagina->data[pos_aux++];
@@ -90,7 +91,7 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
             cria_campo((TAMANHO_NOME_CAMPO - (bit_pos)), 0, (char *)' ', 28);
             break;
 
-        case 'D':
+        case TYPE_DOUBLE:
             while (pos_aux < *(pos_ini) + s[count].tam)
             {
                 cd.double_cnum[bit_pos++] = pagina->data[pos_aux++]; // Cópias os bytes do double para área de memória da union
@@ -99,7 +100,7 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
             cria_campo((TAMANHO_NOME_CAMPO - (bit_pos)), 0, (char *)' ', 24);
             break;
 
-        case 'C':
+        case TYPE_CHAR:
             printf("%c", pagina->data[pos_aux]);
             if (s[count].tam < strlen(s[count].nome))
             {
@@ -422,8 +423,8 @@ int isValidDate(const char *date)
 
     // Dia
     int daysByMonth[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    
-    if(isLeapYear(year)) 
+
+    if (isLeapYear(year))
         daysByMonth[1] = 29;
 
     int monthLength = daysByMonth[month - 1];

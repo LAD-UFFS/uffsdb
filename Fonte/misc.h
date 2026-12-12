@@ -44,4 +44,4 @@ void deleteHistory();
 
 int isLeapYear(int year);
 
-int isValidDate(char *str);
+int isValidDate(char *date);

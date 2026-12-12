@@ -231,7 +231,7 @@ int verificaChaveFK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
     char dat[5] = ".dat";
     struct fs_objects objeto;
     tp_table *tabela;
-    PageResult *pagina = NULL;
+    PageResult *bufferPage = NULL;
 
     strcpylower(str, tabelaApt);
     strcat(str, dat); // Concatena e junta o nome com .dat
@@ -243,60 +243,63 @@ int verificaChaveFK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
 
     for (page = 0; page < PAGES; page++)
     {
-        pagina = getPage(tabela, objeto, page);
-        if (!pagina)
+        bufferPage = getPage(tabela, objeto, page);
+        if (!bufferPage)
             break;
         /*
          * Pq ele percorre todas as tuplas para verificar ??????
          * o campo vai mudar de nome no select ??? ?
          * alguém deveria arrumar isso...
          */
-        for (int j = 0; j < pagina->nrec; j++)
+        for (int j = 0; j < bufferPage->nrec; j++)
         {
             for (int i = 0; i < objeto.qtdCampos; i++)
-                if (pagina)
-                { // Não necessita verificar se pagina[j].column[i].nomeCampo é NULL, pois se pagina foi alocada o nomeCampo não será NULL.
-                    column *c = &pagina->tuplas[j].column[i];
-                    if (objcmp(c->nomeCampo, attApt) == 0)
-                    {
+            {
+                column *c = &bufferPage->tuplas[j].column[i];
+                char *currentColumnField = c->valorCampo;
 
-                        if (c->tipoCampo == 'S')
-                        {
-                            if (objcmp(c->valorCampo, valorCampo) == 0)
-                            {
-                                return SUCCESS;
-                            }
-                        }
-                        else if (c->tipoCampo == 'I')
-                        {
-                            int *n = (int *)&c->valorCampo[0];
-                            if (*n == atoi(valorCampo))
-                            {
-                                return SUCCESS;
-                            }
-                        }
-                        else if (c->tipoCampo == 'D')
-                        {
-                            double *nn = (double *)&c->valorCampo[0];
+                int ColumnNameDontMatch = (objcmp(c->nomeCampo, attApt) != 0);
 
-                            if (*nn == atof(valorCampo))
-                            {
-                                return SUCCESS;
-                            }
-                        }
-                        else if (c->tipoCampo == 'C')
-                        {
-                            if (c->valorCampo == valorCampo)
-                            {
-                                return SUCCESS;
-                            }
-                        }
-                        else
-                        {
-                            return ERRO_CHAVE_ESTRANGEIRA;
-                        }
-                    }
+                // Não necessita verificar se bufferPage[j].column[i].nomeCampo é NULL, pois se pagina foi alocada o nomeCampo não será NULL.
+                if (ColumnNameDontMatch)
+                    continue;
+
+                switch (c->tipoCampo)
+                {
+                case TYPE_DATE:
+                case TYPE_STRING:
+                    if (objcmp(currentColumnField, valorCampo) == 0)
+                        return SUCCESS;
+
+                    break;
+                case TYPE_INTEGER:
+                {
+                    int *n = (int *)&currentColumnField[0];
+
+                    if (*n == atoi(valorCampo))
+                        return SUCCESS;
+
+                    break;
                 }
+                case TYPE_DOUBLE:
+                {
+                    double *nn = (double *)&currentColumnField[0];
+
+                    if (*nn == atof(valorCampo))
+                        return SUCCESS;
+
+                    break;
+                }
+                case TYPE_CHAR:
+                    if (currentColumnField == valorCampo)
+                        return SUCCESS;
+
+                    break;
+                default:
+                    return ERRO_CHAVE_ESTRANGEIRA;
+                    break;
+                }
+            }
         }
     }
     return ERRO_CHAVE_ESTRANGEIRA;
@@ -1336,9 +1339,10 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
             return 0;
         }
 
-        if(expectedType == 'T' && !isValidDate(newValue)) {
+        if (expectedType == 'T' && !isValidDate(newValue))
+        {
             printf("ERROR: invalid date for column \"%s\".\n",
-                columnName);
+                   columnName);
             return 0;
         }
 
