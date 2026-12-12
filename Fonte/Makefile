@@ -13,6 +13,10 @@ interface/y.tab.c interface/y.tab.h: interface/lex.l interface/yacc.y
 	lex -o interface/lex.yy.c interface/lex.l
 	yacc -d -o interface/y.tab.c interface/yacc.y
 
+teste_date: tests/teste_date.c date.c date.h
+	gcc $(CFLAGS) tests/teste_date.c date.c -o tests/teste_date
+	./tests/teste_date
+
 clean:
 	rm uffsdb -f
 	rm data/ -RIf

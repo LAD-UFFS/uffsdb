@@ -50,7 +50,8 @@ int yywrap() {
         CLEAR       CONTR       WHERE       OPERADOR    RELACIONAL
         LOGICO      ASTERISCO   SINAL       FECHA_P     ABRE_P
         STRING      INDEX       ON          IMPLEMENT   HISTORY 
-        DELETE      DELETE_HISTORY  UPDATE  SET;
+        DELETE      DELETE_HISTORY  UPDATE  SET
+        DATE;
 %%
 start: insert | select | delete | update | create_table | create_database | drop_table | drop_database
      | table_attr | list_tables | connection | exit_program | semicolon {GLOBAL_PARSER.consoleFlag = 1; return 0;}
@@ -158,6 +159,7 @@ create_table: CREATE TABLE {setMode(OP_CREATE_TABLE);} table parentesis_open tab
 table_column_attr: column_create type attribute | column_create type attribute ',' table_column_attr;
 
 type: INTEGER {setColumnTypeCreate('I');}
+    | DATE {setColumnTypeCreate('T');}
     | VARCHAR {setColumnTypeCreate('S');} parentesis_open NUMBER {setColumnSizeCreate(yylval.strval);} parentesis_close
     | DOUBLE {setColumnTypeCreate('D');};
     | CHAR {setColumnTypeCreate('C');};
