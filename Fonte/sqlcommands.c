@@ -903,7 +903,14 @@ inf_where *novoTokenWhere(char *str, int id)
 {
     inf_where *novo = uffslloc(sizeof(inf_where));
     novo->id = id;
-    char *tk = uffslloc(sizeof(char) * strlen(str));
+    if (id == VALUE_DATE)
+    {
+        int32_t *dias = uffslloc(sizeof(int32_t));
+        memcpy(dias, str, sizeof(int32_t));
+        novo->token = (void *)dias;
+        return novo;
+    }
+    char *tk = uffslloc(strlen(str) + 1);
     strcpy(tk, str);
     novo->token = (void *)tk;
     return novo;
@@ -911,7 +918,7 @@ inf_where *novoTokenWhere(char *str, int id)
 
 inf_where *novoResWhere(void *tk, int id)
 {
-    if (id == STRING || id == ABRE_PARENT || id == FECHA_PARENT)
+    if (id == STRING || id == VALUE_DATE || id == ABRE_PARENT || id == FECHA_PARENT)
         return novoTokenWhere((char *)tk, id);
     inf_where *novo = uffslloc(sizeof(inf_where));
     novo->id = id;
@@ -1013,6 +1020,12 @@ void printConsulta(Lista *proj, Lista *result)
                 double *n = (double *)(ij->token);
                 printf(" %-10f ", *n);
             }
+            else if (ij->id == 'T')
+            {
+                char data[TAM_TEXTO_DATA + 1];
+                formatDate(*(int32_t *)ij->token, data, sizeof(data));
+                printf(" %-10s ", data);
+            }
             if (j->prox)
                 printf("|");
         }
@@ -1060,6 +1073,12 @@ void adcResultado(Lista *resultado, tupla *tuple, int *indiceProj, int qtdColuna
             double *n = uffslloc(sizeof(double));
             *n = *(double *)(c->valorCampo);
             nw->token = (void *)n;
+        }
+        else if (c->tipoCampo == 'T')
+        {
+            int32_t *n = uffslloc(sizeof(int32_t));
+            memcpy(n, c->valorCampo, sizeof(int32_t));
+            nw->token = n;
         }
         listNw[i] = nw;
     }
@@ -1462,6 +1481,10 @@ Lista *handleTableOperation(inf_query *query, char tipo)
     }
 
     if (!validaColsWhere(query->tok, esquema, objeto.qtdCampos))
+    {
+        return NULL;
+    }
+    if (!preparaDatasWhere(query->tok, esquema, objeto.qtdCampos))
     {
         return NULL;
     }

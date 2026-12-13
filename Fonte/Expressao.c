@@ -10,6 +10,7 @@
 #include "types.h"
 #include "Utility.h"
 #include "sqlcommands.h"
+#include "date.h"
 
 int operador(int id){
   return (id == SINAL) || (id == ARITIMETICO);
@@ -42,7 +43,8 @@ char buscaTipoObjecto(inf_where *iw,tupla *tuple){
   char tipo = iw->id;
   if(iw->id == OBJETO){
     char c = buscaColuna(tuple,(char *)iw->token)->tipoCampo;
-    tipo = (c == 'S' || c == 'C') ? STRING : VALUE_NUMBER;
+    if(c == 'T') tipo = VALUE_DATE;
+    else tipo = (c == 'S' || c == 'C') ? STRING : VALUE_NUMBER;
   }
   return tipo;
 }
@@ -88,7 +90,7 @@ void aritPosfixa(Lista *l,tupla *tuple,Lista *novaExp){
     Lista *pos = novaLista(NULL);
     for(Nodo *i = l->prim; i; i = i->prox){
         inf_where *iw = (inf_where *)(i->inf);
-        if(iw->id == STRING || iw->id == OBJETO || iw->id == VALUE_NUMBER ) adcNodo(pos,pos->ult,(void *)novoTokenWhere(iw->token,iw->id));
+        if(iw->id == STRING || iw->id == OBJETO || iw->id == VALUE_NUMBER || iw->id == VALUE_DATE) adcNodo(pos,pos->ult,(void *)novoTokenWhere(iw->token,iw->id));
         else if(iw->id == ABRE_PARENT){
             push(p,i->inf);
             adcNodo(novaExp,novaExp->ult,(void *)novoTokenWhere(iw->token,iw->id));
@@ -173,6 +175,7 @@ void substitui(Lista *l,tupla *tuple){
       if(iw->token == COLUNA_NULL) iw->id = NULLA;
       else if(c->tipoCampo == 'S' || c->tipoCampo == 'C') iw->id = STRING;
       else if(c->tipoCampo == 'I' || c->tipoCampo == 'D') iw->id = VALUE_NUMBER;
+      else if(c->tipoCampo == 'T') iw->id = VALUE_DATE;
     }
     else if(iw->id == VALUE_NUMBER){//todo inteiro vai pra double.
       double *num = uffslloc(sizeof(double));
@@ -200,11 +203,27 @@ void *converter(char tipo,char* valor){
         return (void *)str;
     }
 
+    if(tipo == 'T'){
+        int32_t *dias = uffslloc(sizeof(int32_t));
+        memcpy(dias, valor, sizeof(int32_t));
+        return (void *)dias;
+    }
+
     double *num = uffslloc(sizeof(double));
     if(tipo == 'I') *num = (*((int *)valor))*1.0;
     else *num = *(double *)valor;
     
     return num;
+}
+
+static char comparaDatas(const char *op, int32_t a, int32_t b){
+    if(!strcmp(op,"="))  return a == b;
+    if(!strcmp(op,"!=")) return a != b;
+    if(!strcmp(op,"<"))  return a < b;
+    if(!strcmp(op,"<=")) return a <= b;
+    if(!strcmp(op,">"))  return a > b;
+    if(!strcmp(op,">=")) return a >= b;
+    return 0;
 }
 
 //daqui pra baixo relações
@@ -219,18 +238,17 @@ Lista *relacoes(Lista *l){
             if(((inf_where *)(r->ult->inf))->id != ABRE_PARENT)
                 adcNodo(r,r->ult,(void *)novoResWhere(iw->token,iw->id));
             else{
-                inf_where *rw = (inf_where *)r->ult;
-                rw->token = NULL;
-                rw = NULL;
                 rmvNodoPtr(r,r->ult);
             }
         }
-        else if((iw->id == VALUE_NUMBER || iw->id == STRING || iw->id == NULLA) && p->tam == 2){
+        else if((iw->id == VALUE_NUMBER || iw->id == STRING || iw->id == NULLA || iw->id == VALUE_DATE) && p->tam == 2){
             inf_where *oper = pop(p);
             inf_where *op = pop(p);
             char val = 0;
             char *oper2 = (char *)(oper->token);
             if (op->id == NULLA || iw->id == NULLA)  val = 0;
+            else if(op->id == VALUE_DATE)
+                val = comparaDatas(oper2, *(int32_t *)op->token, *(int32_t *)iw->token);
             else if(!strcmp(oper2,">")){
                 if(op->id == STRING)
                 val = strcmp((char *)(op->token), (char *)(iw->token)) > 0;
@@ -315,4 +333,60 @@ char opLog(Lista *l){
     char r = *((char *)(((inf_where *)pop(p))->token ));
     p = NULL;
     return r;
+}
+
+typedef struct { int operandos, operadores; char tipo; inf_where *no; } lado;
+
+static int confereDatas(lado *a, lado *b){
+    if(a->tipo != 'T' && b->tipo != 'T') return 1;
+
+    if(a->operadores || b->operadores || a->operandos != 1 || b->operandos != 1){
+        printf("ERROR: arithmetic with DATE is not supported.\n");
+        return 0;
+    }
+    lado *outro = (a->tipo == 'T') ? b : a;
+    if(outro->tipo == 'T') return 1;          // DATE x DATE
+    if(outro->tipo != 'L'){                   // 'L' = literal string
+        printf("ERROR: DATE can only be compared with DATE or a 'YYYY-MM-DD' literal.\n");
+        return 0;
+    }
+
+    char *literal = outro->no->token;         // ainda com aspas
+    char texto[TAM_TEXTO_DATA + 1] = {0};
+    int32_t dias;
+    if(strlen(literal) == TAM_TEXTO_DATA + 2)
+        memcpy(texto, literal + 1, TAM_TEXTO_DATA);
+    if(parseDate(texto, &dias) != DATA_OK){
+        printf("ERROR: invalid date literal %s.\n", literal);
+        return 0;
+    }
+    int32_t *ordinal = uffslloc(sizeof(int32_t));
+    *ordinal = dias;
+    outro->no->token = ordinal;
+    outro->no->id = VALUE_DATE;
+    return 1;
+}
+
+int preparaDatasWhere(Lista *tok, tp_table *esquema, int qtdColunas){
+    if(!tok) return 1;
+    lado esq = {0}, atual = {0};
+
+    for(Nodo *i = tok->prim; i; i = i->prox){
+        inf_where *iw = i->inf;
+        if(iw->id == OBJETO || iw->id == STRING || iw->id == VALUE_NUMBER){
+            char tipo = (iw->id == STRING) ? 'L' : 'N';
+            if(iw->id == OBJETO)
+                for(int j = 0; j < qtdColunas; j++)
+                    if(!strcmp(iw->token, esquema[j].nome)) tipo = esquema[j].tipo;
+            if(atual.tipo != 'T'){ atual.tipo = tipo; atual.no = iw; }
+            atual.operandos++;
+        }
+        else if(iw->id == SINAL || iw->id == ARITIMETICO) atual.operadores++;
+        else if(iw->id == RELACIONAL){ esq = atual; atual = (lado){0}; }
+        else if(iw->id == LOGICO){
+            if(!confereDatas(&esq, &atual)) return 0;
+            atual = (lado){0};
+        }
+    }
+    return confereDatas(&esq, &atual);
 }

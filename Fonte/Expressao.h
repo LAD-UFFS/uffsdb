@@ -13,6 +13,7 @@
 #define VALUE_NUMBER 9
 #define BOOLEANO 10
 #define NULLA 11
+#define VALUE_DATE 12
 
 // Prototipos atualizados para refletir Expressao.c
 char precedArit(int id);
@@ -27,3 +28,4 @@ Lista *relacoes(Lista *l);
 char logPosfixa(Lista *l);
 char opLog(Lista *l);
 char precedLog(char *);
+int preparaDatasWhere(Lista *tok, tp_table *esquema, int qtdColunas);
