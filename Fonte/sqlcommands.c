@@ -690,6 +690,7 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
         strcpy(nomeAtrib, connected.db_directory);
         strcat(nomeAtrib, nome);
         strcat(nomeAtrib, colunaPK->nomeCampo);
+        raiz = constroi_bplus(nomeAtrib); // o contador de chaves e global: recarrega o indice da PK
         insere_indice(raiz, colunaPK->valorCampo, nomeAtrib, offset);
     }
 
@@ -1152,22 +1153,44 @@ void op_delete(Lista *toDeleteTuples, char *tabelaName)
     bm_printHeaderBufferPool();
 }
 
+// 1 se alguma linha da tabela filha guarda, na coluna FK, o mesmo valor de col
+static int filhaReferencia(tp_table *fk, column *col)
+{
+    struct fs_objects filha = leObjetoById(fk->id);
+    tp_table *esquema = leSchema(filha);
+    for (int page = 0; page <= filha.ultimoBlocoComDados; page++)
+    {
+        PageResult *pagina = getPage(esquema, filha, page);
+        for (int j = 0; pagina && j < pagina->nrec; j++)
+            for (int c = 0; c < filha.qtdCampos; c++)
+            {
+                column *ref = &pagina->tuplas[j].column[c];
+                if (objcmp(ref->nomeCampo, fk->nome) != 0 || ref->valorCampo == COLUNA_NULL)
+                    continue;
+                if (col->tipoCampo == 'S' ? !strcmp(ref->valorCampo, col->valorCampo)
+                                          : !memcmp(ref->valorCampo, col->valorCampo, fk->tam))
+                    return 1;
+            }
+    }
+    return 0;
+}
+
 int afterTrigger(Lista *resultado, inf_query *query)
 {
     tp_table *fkColumns = verificaIntegridade(query->tabela);
     for (tp_table *temp = fkColumns; temp; temp = temp->next)
     {
-        nodo *bplusRoot = buildBplusForPK(temp);
-        for (Nodo *aux; aux; aux = aux->prox)
+        for (Nodo *aux = resultado->prim; aux; aux = aux->prox)
         {
             tupla *t = aux->inf;
-            for (column *col = t->column; col; col = col->next)
+            for (int i = 0; i < t->ncols; i++)
             {
-                if (!strncmp(col->nomeCampo, temp->nome, TAMANHO_NOME_CAMPO))
+                column *col = &t->column[i];
+                if (!strncmp(col->nomeCampo, temp->attApt, TAMANHO_NOME_CAMPO))
                 {
-                    if (buscaChaveBtree(bplusRoot, col->valorCampo))
+                    if (filhaReferencia(temp, col))
                     {
-                        printf("\nERROR: tuple with primary key '%s' is referenced by table '%s' via foreign key '%s'", col->nomeCampo, temp->tabelaApt, temp->nome);
+                        printf("\nERROR: tuple with primary key '%s' is referenced by table '%s' via foreign key '%s'\n", col->nomeCampo, leObjetoById(temp->id).nome, temp->nome);
                         return 0;
                     }
                 }
@@ -1896,6 +1919,15 @@ void createTable(rc_insert *t)
                 printf("ERROR: attribute FK cannot be referenced\n");
                 freeTable(tab);
                 return;
+            }
+            for (tp_table *ref = leSchema(leObjeto(fkTable)); ref; ref = ref->next)
+            {
+                if (objcmp(ref->nome, fkColumn) == 0 && ref->tipo != t->type[i])
+                {
+                    printf("ERROR: column \"%s\" and referenced column \"%s.%s\" have different types.\n", t->columnName[i], fkTable, fkColumn);
+                    freeTable(tab);
+                    return;
+                }
             }
         }
     }

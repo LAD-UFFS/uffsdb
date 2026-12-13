@@ -102,6 +102,7 @@ int buscaChaveBtree(nodo* raiz, char* ind) {
 	nodo* aux = raiz;
 	if (!raiz) return 0; //arvore vazia
 	while (aux->filhos != NULL) { //desce na arvore até chegar na folha
+		int qtd = aux->quant_data; //guarda antes, pois aux muda ao descer
 		for (i = 0; i < aux->quant_data; i++) { //anda dentro do nodo
 			if (strcmp(ind, aux->data[i]) < 0) { //se é menor que a chave na posição i
 				aux = aux->filhos[i]; //desce para a esquerda
@@ -109,7 +110,7 @@ int buscaChaveBtree(nodo* raiz, char* ind) {
 			}
 		}
 		//se não é menor que nenhum valor do nodo, desce pelo ponteiro mais à direita
-		if (i == aux->quant_data) {
+		if (i == qtd) {
 			aux = aux->filhos[aux->quant_data];
 		}
 	}
@@ -127,6 +128,7 @@ nodo* busca_insere(nodo* raiz, char* ind, int end) {
 	nodo* aux = raiz;
 	if (!raiz) return NULL; //arvore vazia
 	while (aux->filhos != NULL) { //desce na arvore até chegar na folha
+		int qtd = aux->quant_data; //guarda antes, pois aux muda ao descer
 		for (i = 0; i < aux->quant_data; i++) { //anda dentro do nodo
 			if (strcmp(ind, aux->data[i]) < 0) { //se é menor que a chave na posição i
 				aux = aux->filhos[i]; //desce para a esquerda
@@ -134,7 +136,7 @@ nodo* busca_insere(nodo* raiz, char* ind, int end) {
 			}
 		}
 		//se não é menor que nenhum valor do nodo, desce pelo ponteiro mais à direita
-		if (i == aux->quant_data) {
+		if (i == qtd) {
 			aux = aux->filhos[aux->quant_data];
 		}
 	}
@@ -187,9 +189,10 @@ nodo* constroi_bplus(char* nomeTabela){
 		return NULL;
 	}
 	//CALCULO DA ORDEM
-	fseek(new,0,SEEK_END);
+	fseek(new,-(long)sizeof(int),SEEK_END);
 	fread(&ntuplas, sizeof(int),1,new);
 	ordem = calculaOrdem(ntuplas);
+	if (ordem < 3) ordem = 3; //com menos que isso a folha estoura na insercao
 
 	fseek(new,0,SEEK_SET);
 
