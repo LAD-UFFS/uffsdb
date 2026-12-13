@@ -93,6 +93,7 @@ typedef struct inf_query
     Lista *tok;     // Lista de condições WHERE
     Lista *proj;    // Colunas recuperadas (NULL para DELETE)
     Lista *values;  // Lista de valores para UPDATE
+    Lista *types;   // Tipo do literal de cada valor: 'I', 'D', 'S' ou 'N'
     char queryType; // 'S' for SELECT, 'D' for DELETE, 'U' for UPDATE
 } inf_query;
 

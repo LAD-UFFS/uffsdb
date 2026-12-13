@@ -52,6 +52,7 @@ void *rmvNodoPtr(Lista *l,Nodo *i){
   if(i == l->prim){
     l->prim = i->prox;
     if(l->prim) l->prim->ant = NULL;
+    else l->ult = NULL;
   }
   else if(i == l->ult){
     l->ult = i->ant;

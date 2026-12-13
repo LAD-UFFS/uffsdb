@@ -15,6 +15,7 @@
 #include "dictionary.h"
 #include "Expressao.h"
 #include "bufferManager.h"
+#include "date.h"
 
 
 /*
@@ -63,10 +64,17 @@ int allColumnsExists(rc_insert *s_insert, table *tabela)
 
     return 1;
 }
-////
+// Verifica se table_type é compatível com a tipagem do insert_type
 int typesCompatible(char table_type, char insert_type)
 {
-    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S');
+    return (table_type == 'D' && insert_type == 'I') || 
+        (table_type == 'D' && insert_type == 'D') || 
+        (table_type == 'I' && insert_type == 'I') || 
+        (table_type == 'S' && insert_type == 'S') || 
+        (table_type == 'S' && insert_type == 'C') || 
+        (table_type == 'C' && insert_type == 'C') || 
+        (table_type == 'C' && insert_type == 'S') ||
+        (table_type == 'T' && insert_type == 'S');
 }
 ////
 // Busca o tipo do valor na inserção *s_insert do valor que irá para *columnName
@@ -114,9 +122,9 @@ int getMaxPrimaryKey(char *nomeTabela)
             for (int j = 0; j < objeto.qtdCampos; j++)
             {
                 column *campo = &pagina->tuplas[i].column[j];
-                if (campo[j].tipoCampo == 'I' && esquema[j].chave == PK)
+                if (campo->tipoCampo == 'I' && esquema[j].chave == PK)
                 {
-                    int valorPK = *((int *)campo[j].valorCampo);
+                    int valorPK = *((int *)campo->valorCampo);
                     if (valorPK > maiorPK)
                     {
                         maiorPK = valorPK;
@@ -154,7 +162,7 @@ int verifyFK(char *tableName, char *column)
 }
 
 // Busca o valor na inserção *s_insert designado à *columnName.
-// Se não existe, retorna 0, 0.0 ou \0
+// Se não existe, retorna NULL para DATE ou o valor padrão dos outros tipos.
 char *getInsertedValue(rc_insert *s_insert, char *columnName, table *tabela)
 {
     int i;
@@ -162,8 +170,11 @@ char *getInsertedValue(rc_insert *s_insert, char *columnName, table *tabela)
         if (objcmp(s_insert->columnName[i], columnName) == 0)
             return s_insert->values[i];
 
-    int maxPK = getMaxPrimaryKey(tabela->nome);
     char tipo = retornaTamanhoTipoDoCampo(columnName, tabela);
+    if (tipo == 'T')
+        return COLUNA_NULL;
+
+    int maxPK = getMaxPrimaryKey(tabela->nome);
     char *noValue = (char *)uffslloc(50);
 
     if (tipo == 'I')
@@ -533,6 +544,8 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
     int offsetBuffer = 1 + objeto.qtdCampos;
     int offsetNull = 1;
 
+    column *colunaPK = NULL;
+
     for (auxC = c, t = 0; auxC != NULL; auxC = auxC->next, t++)
     {
         if (t >= dicio.qtdCampos)
@@ -540,12 +553,7 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
 
         if (auxT[t].chave == PK && flag == 0)
         {
-            char *nomeAtrib;
-            nomeAtrib = (char *)uffslloc((strlen(nome) + strlen(auxC->nomeCampo) + strlen(connected.db_directory)) * sizeof(char));
-            strcpy(nomeAtrib, connected.db_directory);
-            strcat(nomeAtrib, nome);
-            strcat(nomeAtrib, auxC->nomeCampo);
-            insere_indice(raiz, auxC->valorCampo, nomeAtrib, offset);
+            colunaPK = auxC; // o indice so e gravado depois de todas as colunas validadas
             flag = 1;
         }
 
@@ -572,6 +580,13 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
         if (auxC->valorCampo == COLUNA_NULL)
         {
             bufferTuple[offsetNull++] = 1;
+            if (auxT[t].tipo == 'T')
+            {
+                // Preenche com 0s o espaco de tipo Date nulo e avanca o offset para a proxima coluna
+                memset(bufferTuple + offsetBuffer, 0, auxT[t].tam);
+                offsetBuffer += auxT[t].tam;
+                continue;
+            }
             auxC->valorCampo = (char *)uffslloc(2);
 
             auxC->valorCampo[0] = '0';
@@ -666,7 +681,33 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             memcpy(bufferTuple + offsetBuffer, &valorChar, sizeof(char));
             offsetBuffer += sizeof(valorChar);
         }
+        else if (auxT[t].tipo == 'T')
+        {
+            int32_t dias;
+
+            if (auxT[t].tam != sizeof(dias) ||
+                parseDate(auxC->valorCampo, &dias) != DATA_OK) // texto para dias
+            {
+                printf("ERROR: invalid date for column \"%s\".\n", auxC->nomeCampo);
+                erro = ERRO_DE_PARAMETRO;
+                goto fim;
+            }
+        
+            memcpy(bufferTuple + offsetBuffer, &dias, sizeof(dias));
+            offsetBuffer += sizeof(dias);
+        }
     }
+    if (colunaPK)
+    {
+        char *nomeAtrib;
+        nomeAtrib = (char *)uffslloc((strlen(nome) + strlen(colunaPK->nomeCampo) + strlen(connected.db_directory)) * sizeof(char) + 1);
+        strcpy(nomeAtrib, connected.db_directory);
+        strcat(nomeAtrib, nome);
+        strcat(nomeAtrib, colunaPK->nomeCampo);
+        raiz = constroi_bplus(nomeAtrib); // o contador de chaves e global: recarrega o indice da PK
+        insere_indice(raiz, colunaPK->valorCampo, nomeAtrib, offset);
+    }
+
     erro = SUCCESS;
     pagina->nrec++;
     memcpy(pagina->data + pagina->position, bufferTuple, tamTupla);
@@ -725,10 +766,21 @@ void insert(rc_insert *s_insert)
         {
             for (esquema = tabela->esquema; esquema != NULL; esquema = esquema->next)
             {
-                if (typesCompatible(esquema->tipo, getInsertedType(s_insert, esquema->nome, tabela)))
+                if (getInsertedType(s_insert, esquema->nome, tabela) == 'N')
+                {
+                    colunas = insereValor(tabela, colunas, esquema->nome, COLUNA_NULL);
+                }
+                else if (typesCompatible(esquema->tipo, getInsertedType(s_insert, esquema->nome, tabela)))
                 {
                     char *valor = getInsertedValue(s_insert, esquema->nome, tabela);
-                    if (esquema->tipo == 'I' && valor != NULL && valor != COLUNA_NULL && integerValueOutOfRange(valor))
+                    int32_t dias;
+                    if (esquema->tipo == 'T' && valor != NULL && valor != COLUNA_NULL &&
+                        parseDate(valor, &dias) != DATA_OK)
+                    {
+                        printf("ERROR: invalid date for column \"%s\".\n", esquema->nome);
+                        flag = 1;
+                    }
+                    else if (esquema->tipo == 'I' && valor != NULL && valor != COLUNA_NULL && integerValueOutOfRange(valor))
                     {
                         printf("ERROR: integer value out of range for column \"%s\" (expected: %d to %d).\n", esquema->nome, INT32_MIN, INT32_MAX);
                         flag = 1;
@@ -742,6 +794,12 @@ void insert(rc_insert *s_insert)
                     {
                         colunas = insereValor(tabela, colunas, esquema->nome, valor);
                     }
+                }
+                else if (esquema->tipo == 'T' &&
+                         getInsertedType(s_insert, esquema->nome, tabela) == 'T' &&
+                         getInsertedValue(s_insert, esquema->nome, tabela) == COLUNA_NULL)
+                {
+                    colunas = insereValor(tabela, colunas, esquema->nome, COLUNA_NULL);
                 }
                 else
                 {
@@ -761,6 +819,31 @@ void insert(rc_insert *s_insert)
         {
             for (i = 0; i < objeto.qtdCampos; i++)
             {
+                if (s_insert->type[i] == 'N')
+                {
+                    colunas = insereValor(tabela, colunas, tabela->esquema[i].nome, COLUNA_NULL);
+                    continue;
+                }
+
+                if (tabela->esquema[i].tipo == 'T')
+                {
+                    int32_t dias;
+                    char *valor = s_insert->values[i];
+
+                    if (s_insert->type[i] != 'S' || valor == NULL ||
+                        valor == COLUNA_NULL || parseDate(valor, &dias) != DATA_OK)
+                    {
+                        printf("ERROR: invalid date for column \"%s\".\n",
+                               tabela->esquema[i].nome);
+                        flag = 1;
+                    }
+                    else
+                    {
+                        colunas = insereValor(tabela, colunas,
+                                              tabela->esquema[i].nome, valor);
+                    }
+                    continue;
+                }
 
                 if (s_insert->type[i] == 'S' && tabela->esquema[i].tipo == 'C')
                 {
@@ -863,7 +946,14 @@ inf_where *novoTokenWhere(char *str, int id)
 {
     inf_where *novo = uffslloc(sizeof(inf_where));
     novo->id = id;
-    char *tk = uffslloc(sizeof(char) * strlen(str));
+    if (id == VALUE_DATE)
+    {
+        int32_t *dias = uffslloc(sizeof(int32_t));
+        memcpy(dias, str, sizeof(int32_t));
+        novo->token = (void *)dias;
+        return novo;
+    }
+    char *tk = uffslloc(strlen(str) + 1);
     strcpy(tk, str);
     novo->token = (void *)tk;
     return novo;
@@ -871,7 +961,7 @@ inf_where *novoTokenWhere(char *str, int id)
 
 inf_where *novoResWhere(void *tk, int id)
 {
-    if (id == STRING || id == ABRE_PARENT || id == FECHA_PARENT)
+    if (id == STRING || id == VALUE_DATE || id == ABRE_PARENT || id == FECHA_PARENT)
         return novoTokenWhere((char *)tk, id);
     inf_where *novo = uffslloc(sizeof(inf_where));
     novo->id = id;
@@ -973,6 +1063,12 @@ void printConsulta(Lista *proj, Lista *result)
                 double *n = (double *)(ij->token);
                 printf(" %-10f ", *n);
             }
+            else if (ij->id == 'T')
+            {
+                char data[TAM_TEXTO_DATA + 1];
+                formatDate(*(int32_t *)ij->token, data, sizeof(data));
+                printf(" %-10s ", data);
+            }
             if (j->prox)
                 printf("|");
         }
@@ -1021,6 +1117,12 @@ void adcResultado(Lista *resultado, tupla *tuple, int *indiceProj, int qtdColuna
             *n = *(double *)(c->valorCampo);
             nw->token = (void *)n;
         }
+        else if (c->tipoCampo == 'T')
+        {
+            int32_t *n = uffslloc(sizeof(int32_t));
+            memcpy(n, c->valorCampo, sizeof(int32_t));
+            nw->token = n;
+        }
         listNw[i] = nw;
     }
 
@@ -1068,22 +1170,44 @@ void op_delete(Lista *toDeleteTuples, char *tabelaName)
     bm_printHeaderBufferPool();
 }
 
+// 1 se alguma linha da tabela filha guarda, na coluna FK, o mesmo valor de col
+static int filhaReferencia(tp_table *fk, column *col)
+{
+    struct fs_objects filha = leObjetoById(fk->id);
+    tp_table *esquema = leSchema(filha);
+    for (int page = 0; page <= filha.ultimoBlocoComDados; page++)
+    {
+        PageResult *pagina = getPage(esquema, filha, page);
+        for (int j = 0; pagina && j < pagina->nrec; j++)
+            for (int c = 0; c < filha.qtdCampos; c++)
+            {
+                column *ref = &pagina->tuplas[j].column[c];
+                if (objcmp(ref->nomeCampo, fk->nome) != 0 || ref->valorCampo == COLUNA_NULL)
+                    continue;
+                if (col->tipoCampo == 'S' ? !strcmp(ref->valorCampo, col->valorCampo)
+                                          : !memcmp(ref->valorCampo, col->valorCampo, fk->tam))
+                    return 1;
+            }
+    }
+    return 0;
+}
+
 int afterTrigger(Lista *resultado, inf_query *query)
 {
     tp_table *fkColumns = verificaIntegridade(query->tabela);
     for (tp_table *temp = fkColumns; temp; temp = temp->next)
     {
-        nodo *bplusRoot = buildBplusForPK(temp);
-        for (Nodo *aux; aux; aux = aux->prox)
+        for (Nodo *aux = resultado->prim; aux; aux = aux->prox)
         {
             tupla *t = aux->inf;
-            for (column *col = t->column; col; col = col->next)
+            for (int i = 0; i < t->ncols; i++)
             {
-                if (!strncmp(col->nomeCampo, temp->nome, TAMANHO_NOME_CAMPO))
+                column *col = &t->column[i];
+                if (!strncmp(col->nomeCampo, temp->attApt, TAMANHO_NOME_CAMPO))
                 {
-                    if (buscaChaveBtree(bplusRoot, col->valorCampo))
+                    if (filhaReferencia(temp, col))
                     {
-                        printf("\nERROR: tuple with primary key '%s' is referenced by table '%s' via foreign key '%s'", col->nomeCampo, temp->tabelaApt, temp->nome);
+                        printf("\nERROR: tuple with primary key '%s' is referenced by table '%s' via foreign key '%s'\n", col->nomeCampo, leObjetoById(temp->id).nome, temp->nome);
                         return 0;
                     }
                 }
@@ -1148,6 +1272,7 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
 {
     Nodo *colNode = query->proj->prim;   // colunas a serem atualizadas
     Nodo *valNode = query->values->prim; // novos valores
+    Nodo *typeNode = query->types->prim; // tipos dos literais
 
     // Percorre cada coluna do UPDATE SET
     while (colNode && valNode)
@@ -1179,7 +1304,7 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
             return 0;
         }
 
-        char valueType = identificaTipoValor(newValue);
+        char valueType = *(char *)typeNode->inf;
         if (chave == PK)
         {
             printf("ERROR: cannot update primary key column '%s'.\n", columnName);
@@ -1191,7 +1316,8 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
             return 0;
         }
         // Valida compatibilidade usando função existente
-        if (!typesCompatible(expectedType, valueType))
+        if (!(expectedType == 'T' && newValue == COLUNA_NULL) &&
+            !typesCompatible(expectedType, valueType))
         {
             printf("ERROR: data type invalid for column '%s' (expected: %c, received: %c).\n",
                    columnName, expectedType, valueType);
@@ -1199,6 +1325,21 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
         }
 
         // Validações específicas por tipo
+        if (expectedType == 'T')
+        {
+            int32_t dias;
+            if (expectedSize != (int)sizeof(dias))
+            {
+                printf("ERROR: invalid DATE size for column \"%s\".\n", columnName);
+                return 0;
+            }
+            if (newValue != COLUNA_NULL && parseDate(newValue, &dias) != DATA_OK)
+            {
+                printf("ERROR: invalid date for column \"%s\".\n", columnName);
+                return 0;
+            }
+        }
+
         if (expectedType == 'I')
         {
             int inicio = (newValue[0] == '-') ? 1 : 0;
@@ -1249,6 +1390,7 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
 
         colNode = colNode->prox;
         valNode = valNode->prox;
+        typeNode = typeNode->prox;
     }
 
     return 1;
@@ -1317,6 +1459,35 @@ void op_update(Lista *toUpdateTuples, inf_query *query)
                         void *end_data = pagina->data + t->offset + 1 + offsetVal + t->ncols;
                         memcpy(end_data, &v, tamanho);
                     }
+                    else if (col.tipoCampo == 'T')
+                    {
+                        int32_t dias;
+                        if (tamanho != sizeof(dias))
+                        {
+                            printf("ERROR: invalid DATE size for column \"%s\".\n", col.nomeCampo);
+                            bm_marcarDirtyBit(pagina);
+                            bm_despinarPagina(pagina);
+                            return;
+                        }
+                        void *end_data = pagina->data + t->offset + 1 + offsetVal + t->ncols;
+                        if (newValue == COLUNA_NULL)
+                        {
+                            memset(end_data, 0, sizeof(dias));
+                            pagina->data[t->offset + 1 + i] = 1;
+                        }
+                        else
+                        {
+                            if (parseDate(newValue, &dias) != DATA_OK)
+                            {
+                                printf("ERROR: invalid DATE value for column \"%s\".\n", col.nomeCampo);
+                                bm_marcarDirtyBit(pagina);
+                                bm_despinarPagina(pagina);
+                                return;
+                            }
+                            memcpy(end_data, &dias, sizeof(dias));
+                            pagina->data[t->offset + 1 + i] = 0;
+                        }
+                    }
                     else
                     {
 
@@ -1372,6 +1543,10 @@ Lista *handleTableOperation(inf_query *query, char tipo)
     }
 
     if (!validaColsWhere(query->tok, esquema, objeto.qtdCampos))
+    {
+        return NULL;
+    }
+    if (!preparaDatasWhere(query->tok, esquema, objeto.qtdCampos))
     {
         return NULL;
     }
@@ -1722,6 +1897,8 @@ void createTable(rc_insert *t)
             size = sizeof(double);
         else if (t->type[i] == 'C')
             size = sizeof(char);
+        else if (t->type[i] == 'T')
+            size = sizeof(int32_t);
 
         tupleSize += size; // valor do size
         if (tupleSize > BLOCK_SIZE)
@@ -1762,6 +1939,15 @@ void createTable(rc_insert *t)
                 printf("ERROR: attribute FK cannot be referenced\n");
                 freeTable(tab);
                 return;
+            }
+            for (tp_table *ref = leSchema(leObjeto(fkTable)); ref; ref = ref->next)
+            {
+                if (objcmp(ref->nome, fkColumn) == 0 && ref->tipo != t->type[i])
+                {
+                    printf("ERROR: column \"%s\" and referenced column \"%s.%s\" have different types.\n", t->columnName[i], fkTable, fkColumn);
+                    freeTable(tab);
+                    return;
+                }
             }
         }
     }

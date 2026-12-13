@@ -58,7 +58,7 @@ void adcUpdateColumn(char *col);
 /*
   Adiciona valor que será atribuído no UPDATE.
 */
-void adcUpdateValue(char *val);
+void adcUpdateValue(char *val, char type);
 
 /* Função padrão do yacc chamada quando um erro sintático é
  * identificado.
