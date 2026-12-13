@@ -1007,6 +1007,62 @@ int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas)
     return 1;
 }
 
+static int ehColunaData(inf_where *iw, tp_table *colunas, int qtdColunas)
+{
+    if (iw->id != OBJETO)
+        return 0;
+    for (int j = 0; j < qtdColunas; j++)
+        if (strcmp((char *)iw->token, colunas[j].nome) == 0)
+            return colunas[j].tipo == TYPE_DATE;
+    return 0;
+}
+
+static int literalDataValida(inf_where *iw)
+{
+    char buf[TAMANHO_DATE + 1];
+    char *s = (char *)iw->token;
+    size_t n = strlen(s);
+
+    if (n >= 2 && s[0] == '\'' && s[n - 1] == '\'')
+    {
+        s++;
+        n -= 2;
+    }
+    if (n >= sizeof(buf))
+        return 0; 
+
+    memcpy(buf, s, n);
+    buf[n] = '\0';
+    return isValidDate(buf);
+}
+
+int validaDatasWhere(Lista *tok, tp_table *colunas, int qtdColunas)
+{
+    if (!tok)
+        return 1;
+
+    Nodo *ant = NULL;
+    for (Nodo *i = tok->prim; i; ant = i, i = i->prox)
+    {
+        inf_where *iw = (inf_where *)i->inf;
+        if (iw->id != RELACIONAL || !ant || !i->prox)
+            continue;
+
+        inf_where *esq = (inf_where *)ant->inf;
+        inf_where *dir = (inf_where *)i->prox->inf;
+        inf_where *literal = NULL;
+
+        if (ehColunaData(esq, colunas, qtdColunas) && dir->id == STRING)
+            literal = dir;      // data > '2001-01-01'
+        else if (ehColunaData(dir, colunas, qtdColunas) && esq->id == STRING)
+            literal = esq;      // '2001-01-01' < data
+
+        if (literal && !literalDataValida(literal))
+            return 0;
+    }
+    return 1;
+}
+
 void printConsulta(Lista *proj, Lista *result)
 {
     if (!result->tam)
@@ -1443,6 +1499,7 @@ void op_update(Lista *toUpdateTuples, inf_query *query)
 
 Lista *handleTableOperation(inf_query *query, char tipo)
 {
+
     tp_table *esquema;
     // tp_pagina* bufferpoll;
     struct fs_objects objeto;
@@ -1474,6 +1531,11 @@ Lista *handleTableOperation(inf_query *query, char tipo)
     {
         return NULL;
     }
+
+    if (!validaDatasWhere(query->tok, esquema, objeto.qtdCampos)) {
+        return NULL;
+    }
+
     int k;
     PageResult *pagina;
     Lista *resultado = novaLista(NULL);

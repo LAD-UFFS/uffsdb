@@ -131,6 +131,13 @@ int validaProj(Lista *, tp_table *, int, int *);
 int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas);
 
 /*
+  Verica se é uma data válida na clausula where
+*/
+int ehColunaData(inf_where *iw, tp_table *colunas, int qtdColunas);
+int literalDataValida(inf_where *iw);
+int validaDatasWhere(Lista *tok, tp_table *colunas, int qtdColunas);
+
+/*
   Memsma coisa que novoResWhere somente para string.
 */
 inf_where *novoTokenWhere(char *str, int id);
