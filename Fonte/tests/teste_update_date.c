@@ -74,10 +74,13 @@ int main(void)
     Lista *rows = novaLista(NULL);
     Lista *names = novaLista(NULL);
     Lista *values = novaLista(NULL);
+    Lista *types = novaLista(NULL);
+    char type = 'N';
+    adcNodo(types, NULL, &type);
     adcNodo(rows, NULL, &row);
     adcNodo(names, NULL, "data");
     adcNodo(values, NULL, COLUNA_NULL);
-    inf_query query = {.tabela = "tabela", .proj = names, .values = values};
+    inf_query query = {.tabela = "tabela", .proj = names, .values = values, .types = types};
 
     size_t flag = row.offset + 2;
     size_t payload = row.offset + 1 + row.ncols + sizeof(int);
@@ -93,6 +96,7 @@ int main(void)
     confere(days == 0 && page.data[payload + sizeof(days)] == 'X',
           "UPDATE NULL deve preservar a coluna seguinte");
 
+    type = 'S';
     values->prim->inf = "1999-12-31";
     op_update(rows, &query);
     memcpy(&days, page.data + payload, sizeof(days));
@@ -116,6 +120,21 @@ int main(void)
     confere(page_reads == reads_before && memcmp(snapshot, page.data, sizeof(snapshot)) == 0,
           "data invalida nao deve modificar a pagina");
 
+    type = 'I';
+    values->prim->inf = "20000101";
+    op_update(rows, &query);
+    confere(page_reads == reads_before && memcmp(snapshot, page.data, sizeof(snapshot)) == 0,
+          "DATE sem aspas deve ser rejeitada antes da escrita");
+
+    names->prim->inf = "antes";
+    type = 'S';
+    values->prim->inf = "5";
+    op_update(rows, &query);
+    confere(page_reads == reads_before && memcmp(snapshot, page.data, sizeof(snapshot)) == 0,
+          "texto entre aspas nao vale como inteiro");
+    names->prim->inf = "data";
+
+    type = 'N';
     values->prim->inf = COLUNA_NULL;
     schema[1].tam = 1;
     op_update(rows, &query);

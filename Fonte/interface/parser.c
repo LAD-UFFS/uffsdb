@@ -103,11 +103,19 @@ char *removeAspas(char *str) {
     return str;
 }
 
-void adcUpdateValue(char *val) {
+void adcUpdateValue(char *val, char type) {
+    if(!QUERY.values) QUERY.values = novaLista(NULL);
+    if(!QUERY.types) QUERY.types = novaLista(NULL);
+    char *tipo = uffslloc(sizeof(char));
+    *tipo = type;
+    adcNodo(QUERY.types, QUERY.types->ult, (void *)tipo);
+    if(!val) { // NULL explicito
+        adcNodo(QUERY.values, QUERY.values->ult, (void *)COLUNA_NULL);
+        return;
+    }
     char *cleanVal = removeAspas(val);
     char *str = uffslloc(sizeof(char) * (strlen(cleanVal) + 1));
     strcpy(str, cleanVal);
-    if(!QUERY.values) QUERY.values = novaLista(NULL);
     adcNodo(QUERY.values, QUERY.values->ult, (void *)str);
 }
 
@@ -134,6 +142,13 @@ void setValueInsert(char *nome, char type) {
     int i;
     GLOBAL_DATA.values  = uffsRealloc(GLOBAL_DATA.values, (GLOBAL_PARSER.val_count+1)*sizeof(char *));
     GLOBAL_DATA.type    = uffsRealloc(GLOBAL_DATA.type, (GLOBAL_PARSER.val_count+1)*sizeof(char));
+
+    if (type == 'N') { // NULL explicito
+        GLOBAL_DATA.values[GLOBAL_PARSER.val_count] = COLUNA_NULL;
+        GLOBAL_DATA.type[GLOBAL_PARSER.val_count] = type;
+        GLOBAL_PARSER.val_count++;
+        return;
+    }
 
     // Adiciona o valor no vetor de strings
     GLOBAL_DATA.values[GLOBAL_PARSER.val_count] = uffslloc(sizeof(char)*(strlen(nome)+1));
@@ -234,6 +249,7 @@ void resetQuery() {
             limparLista(QUERY.values);
             QUERY.values = NULL;
         }
+        QUERY.types = NULL;
     }
 }
 

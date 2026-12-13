@@ -51,7 +51,7 @@ int yywrap() {
         LOGICO      ASTERISCO   SINAL       FECHA_P     ABRE_P
         STRING      INDEX       ON          IMPLEMENT   HISTORY 
         DELETE      DELETE_HISTORY  UPDATE  SET
-        DATE;
+        DATE        NULO;
 %%
 start: insert | select | delete | update | create_table | create_database | drop_table | drop_database
      | table_attr | list_tables | connection | exit_program | semicolon {GLOBAL_PARSER.consoleFlag = 1; return 0;}
@@ -148,7 +148,8 @@ value_list: value | value ',' value_list;
 
 value: VALUE {setValueInsert(yylval.strval, 'D');}
      | NUMBER {setValueInsert(yylval.strval, 'I');}
-     | STRING {setValueInsert(yylval.strval, 'S');};
+     | STRING {setValueInsert(yylval.strval, 'S');}
+     | NULO {setValueInsert(NULL, 'N');};
 
 /* CREATE TABLE */
 create_table: CREATE TABLE {setMode(OP_CREATE_TABLE);} table parentesis_open table_column_attr parentesis_close semicolon {
@@ -246,9 +247,10 @@ update_list: update_assignment
 update_assignment: OBJECT {adcUpdateColumn(yylval.strval);} 
                    RELACIONAL update_value;
 
-update_value: VALUE {adcUpdateValue(yylval.strval);}
-            | NUMBER {adcUpdateValue(yylval.strval);}
-            | STRING {adcUpdateValue(yylval.strval);};
+update_value: VALUE {adcUpdateValue(yylval.strval, 'D');}
+            | NUMBER {adcUpdateValue(yylval.strval, 'I');}
+            | STRING {adcUpdateValue(yylval.strval, 'S');}
+            | NULO {adcUpdateValue(NULL, 'N');};
 
 /* END */
 %%

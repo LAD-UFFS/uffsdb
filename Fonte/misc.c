@@ -9,6 +9,7 @@
 #include "types.h"
 #include "buffer.h"
 #include "dictionary.h"
+#include "date.h"
 
 int cabecalho(tp_table *s, int num_reg)
 {
@@ -111,6 +112,21 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
             }
             cria_campo((bit_pos - 1), 0, (char *)' ', 29);
             break;
+
+        case 'T':
+        {
+            // o indicador de NULL fica depois do byte de controle da tupla
+            char data[TAM_TEXTO_DATA + 1] = "NULL";
+            if (!pagina->data[p * tamTupla + 1 + count])
+            {
+                int32_t dias;
+                memcpy(&dias, pagina->data + pos_aux, sizeof(dias));
+                if (formatDate(dias, data, sizeof(data)) != DATA_OK)
+                    return ERRO_IMPRESSAO;
+            }
+            printf("%-30s", data);
+            break;
+        }
 
         default:
             return ERRO_IMPRESSAO;

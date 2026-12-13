@@ -784,7 +784,7 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
 
     // cd /home/uffs/uffsdb/Fonte && make clean && make 2>&1
     // adicionamos isso:
-    int nTam;
+    int nTam = (valorCampo == COLUNA_NULL) ? 0 : strlen(valorCampo); // char e double usam o tamanho do texto
     if (tipo == 'S')    {
         // printf("é string");
         nTam = tam;
@@ -797,7 +797,7 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
     else
     {
         // printf("não string");
-        if (tipo == 'I')
+        if (tipo == 'I' && valorCampo != COLUNA_NULL)
         {
             // printf("inteiro");
             long ajuda = (long)strtol(valorCampo, NULL, 10);

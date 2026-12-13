@@ -38,6 +38,7 @@
 (?i:CHAR)						return CHAR;
 (?i:DOUBLE)						return DOUBLE;
 (?i:DATE)						return DATE;
+(?i:NULL)						return NULO;
 (?i:PRIMARY)					return PRIMARY;
 (?i:KEY)						return KEY;
 (?i:REFERENCES)					return REFERENCES;

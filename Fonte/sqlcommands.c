@@ -108,9 +108,9 @@ int getMaxPrimaryKey(char *nomeTabela)
             for (int j = 0; j < objeto.qtdCampos; j++)
             {
                 column *campo = &pagina->tuplas[i].column[j];
-                if (campo[j].tipoCampo == 'I' && esquema[j].chave == PK)
+                if (campo->tipoCampo == 'I' && esquema[j].chave == PK)
                 {
-                    int valorPK = *((int *)campo[j].valorCampo);
+                    int valorPK = *((int *)campo->valorCampo);
                     if (valorPK > maiorPK)
                     {
                         maiorPK = valorPK;
@@ -530,6 +530,8 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
     int offsetBuffer = 1 + objeto.qtdCampos;
     int offsetNull = 1;
 
+    column *colunaPK = NULL;
+
     for (auxC = c, t = 0; auxC != NULL; auxC = auxC->next, t++)
     {
         if (t >= dicio.qtdCampos)
@@ -537,12 +539,7 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
 
         if (auxT[t].chave == PK && flag == 0)
         {
-            char *nomeAtrib;
-            nomeAtrib = (char *)uffslloc((strlen(nome) + strlen(auxC->nomeCampo) + strlen(connected.db_directory)) * sizeof(char));
-            strcpy(nomeAtrib, connected.db_directory);
-            strcat(nomeAtrib, nome);
-            strcat(nomeAtrib, auxC->nomeCampo);
-            insere_indice(raiz, auxC->valorCampo, nomeAtrib, offset);
+            colunaPK = auxC; // o indice so e gravado depois de todas as colunas validadas
             flag = 1;
         }
 
@@ -686,6 +683,16 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             offsetBuffer += sizeof(dias);
         }
     }
+    if (colunaPK)
+    {
+        char *nomeAtrib;
+        nomeAtrib = (char *)uffslloc((strlen(nome) + strlen(colunaPK->nomeCampo) + strlen(connected.db_directory)) * sizeof(char) + 1);
+        strcpy(nomeAtrib, connected.db_directory);
+        strcat(nomeAtrib, nome);
+        strcat(nomeAtrib, colunaPK->nomeCampo);
+        insere_indice(raiz, colunaPK->valorCampo, nomeAtrib, offset);
+    }
+
     erro = SUCCESS;
     pagina->nrec++;
     memcpy(pagina->data + pagina->position, bufferTuple, tamTupla);
@@ -744,7 +751,11 @@ void insert(rc_insert *s_insert)
         {
             for (esquema = tabela->esquema; esquema != NULL; esquema = esquema->next)
             {
-                if (typesCompatible(esquema->tipo, getInsertedType(s_insert, esquema->nome, tabela)))
+                if (getInsertedType(s_insert, esquema->nome, tabela) == 'N')
+                {
+                    colunas = insereValor(tabela, colunas, esquema->nome, COLUNA_NULL);
+                }
+                else if (typesCompatible(esquema->tipo, getInsertedType(s_insert, esquema->nome, tabela)))
                 {
                     char *valor = getInsertedValue(s_insert, esquema->nome, tabela);
                     int32_t dias;
@@ -789,6 +800,12 @@ void insert(rc_insert *s_insert)
         {
             for (i = 0; i < objeto.qtdCampos; i++)
             {
+                if (s_insert->type[i] == 'N')
+                {
+                    colunas = insereValor(tabela, colunas, tabela->esquema[i].nome, COLUNA_NULL);
+                    continue;
+                }
+
                 if (tabela->esquema[i].tipo == 'T')
                 {
                     int32_t dias;
@@ -1212,6 +1229,7 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
 {
     Nodo *colNode = query->proj->prim;   // colunas a serem atualizadas
     Nodo *valNode = query->values->prim; // novos valores
+    Nodo *typeNode = query->types->prim; // tipos dos literais
 
     // Percorre cada coluna do UPDATE SET
     while (colNode && valNode)
@@ -1243,7 +1261,7 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
             return 0;
         }
 
-        char valueType = newValue == COLUNA_NULL ? 'N' : identificaTipoValor(newValue);
+        char valueType = *(char *)typeNode->inf;
         if (chave == PK)
         {
             printf("ERROR: cannot update primary key column '%s'.\n", columnName);
@@ -1329,6 +1347,7 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
 
         colNode = colNode->prox;
         valNode = valNode->prox;
+        typeNode = typeNode->prox;
     }
 
     return 1;
