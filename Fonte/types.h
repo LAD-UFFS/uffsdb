@@ -239,3 +239,37 @@ extern buffer_manager bm; // testando fazer buffer manager como variável global
 
 /************************************************************************************************
  ************************************************************************************************/
+/*
+ //estrutura para o tipo data(DATE)
+typedef struct column
+{
+    char tipoCampo;
+    char nomeCampo[TAMANHO_NOME_CAMPO];
+    char *valorCampo;
+    struct column *next;
+} column;
+
+typedef struct tupla
+{
+    unsigned int offset;
+    uint ncols;
+    uint bufferPage;
+    column *column;
+} tupla;
+*/
+
+// Representação de uma data.
+typedef struct Date
+{
+    int dia;
+    int mes;
+    int ano;
+} Date;
+
+/*
+typedef struct
+{
+    tupla *tuplas;
+    int nrec;
+} PageResult;
+*/

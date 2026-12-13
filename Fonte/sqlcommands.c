@@ -29,7 +29,7 @@ static int integerValueOutOfRange(const char *value)
 
     return errno == ERANGE || parsed < INT32_MIN || parsed > INT32_MAX;
 }
-
+ 
 /* ----------------------------------------------------------------------------------------------
     Objetivo:   Recebe o nome de uma tabela e engloba as funções leObjeto() e leSchema().
     Parametros: Nome da Tabela, Objeto da Tabela e tabela.
@@ -66,7 +66,7 @@ int allColumnsExists(rc_insert *s_insert, table *tabela)
 ////
 int typesCompatible(char table_type, char insert_type)
 {
-    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S');
+    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S')||(table_type == 'T' && insert_type == 'S');
 }
 ////
 // Busca o tipo do valor na inserção *s_insert do valor que irá para *columnName
@@ -386,6 +386,7 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
     memset(tab2, 0, sizeof(tp_table));
 
     tab->esquema = abreTabela(nome, &objeto, &tab->esquema);
+ 
     tab2 = procuraAtributoFK(objeto);
 
     //-----------------------
@@ -666,6 +667,27 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             memcpy(bufferTuple + offsetBuffer, &valorChar, sizeof(char));
             offsetBuffer += sizeof(valorChar);
         }
+        else if (auxT[t].tipo == 'T')
+        {
+            Date data;
+           
+            if (bufferTuple[offsetNull - 1] == 1)
+            {
+                memset(&data, 0, sizeof(Date));
+            }
+            
+            else if (!converterParaData(auxC->valorCampo, &data))
+            {
+                printf("ERROR: invalid date in column \"%s\".\n",
+                    auxC->nomeCampo);
+
+                erro = ERRO_NO_TIPO_DATE;
+                goto fim;
+            }
+
+            memcpy(bufferTuple + offsetBuffer, &data, sizeof(Date));
+            offsetBuffer += sizeof(Date);
+        }
     }
     erro = SUCCESS;
     pagina->nrec++;
@@ -738,6 +760,23 @@ void insert(rc_insert *s_insert)
                         printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", esquema->nome, esquema->tam, (int)strlen(valor));
                         flag = 1;
                     }
+                    else if (esquema->tipo == 'T' &&
+                        valor != NULL &&
+                        valor != COLUNA_NULL)
+                    {
+                        Date data;
+
+                        if (!converterParaData(valor, &data))
+                        {
+                            printf("ERROR: invalid date \"%s\" for column \"%s\". Expected format: YYYY-MM-DD.\n",
+                                valor, esquema->nome);
+                            flag = 1;
+                        }
+                        else
+                        {
+                            colunas = insereValor(tabela, colunas, esquema->nome, valor);
+                        }
+                    }
                     else
                     {
                         colunas = insereValor(tabela, colunas, esquema->nome, valor);
@@ -773,8 +812,9 @@ void insert(rc_insert *s_insert)
                     s_insert->type[i] = 'D';
                 }
 
-                if (s_insert->type[i] == tabela->esquema[i].tipo)
-                {
+                if (s_insert->type[i] == tabela->esquema[i].tipo ||
+                    (tabela->esquema[i].tipo == 'T' && s_insert->type[i] == 'S'))
+                    {
                     if (tabela->esquema[i].tipo == 'I' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && integerValueOutOfRange(s_insert->values[i]))
                     {
                         printf("ERROR: integer value out of range for column \"%s\" (expected: %d to %d).\n", tabela->esquema[i].nome, INT32_MIN, INT32_MAX);
@@ -785,9 +825,48 @@ void insert(rc_insert *s_insert)
                         printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", tabela->esquema[i].nome, tabela->esquema[i].tam, (int)strlen(s_insert->values[i]));
                         flag = 1;
                     }
+                    else if (tabela->esquema[i].tipo == 'T' &&
+                        s_insert->values[i] != NULL &&
+                        s_insert->values[i] != COLUNA_NULL)
+                    {
+                        Date data;
+
+                        if (!converterParaData(s_insert->values[i], &data))
+                        {
+                            printf("ERROR: invalid date \"%s\" for column \"%s\". Expected format: YYYY-MM-DD.\n",
+                                s_insert->values[i],
+                                tabela->esquema[i].nome);
+                            flag = 1;
+                        }
+                        else
+                        {
+                            colunas = insereValor(tabela, colunas,
+                                                tabela->esquema[i].nome,
+                                                s_insert->values[i]);
+                        }
+                    }   
                     else
                     {
                         colunas = insereValor(tabela, colunas, tabela->esquema[i].nome, s_insert->values[i]);
+                    }
+                }
+                else if (tabela->esquema[i].tipo == 'T' &&
+                s_insert->values[i] != NULL &&
+                s_insert->values[i] != COLUNA_NULL)
+                {
+                    Date data;
+
+                    if (!converterParaData(s_insert->values[i], &data))
+                    {
+                        printf("ERROR: invalid date \"%s\" for column \"%s\". Expected format: YYYY-MM-DD.\n",
+                            s_insert->values[i], tabela->esquema[i].nome);
+                        flag = 1;
+                    }
+                    else
+                    {
+                        colunas = insereValor(tabela, colunas,
+                                            tabela->esquema[i].nome,
+                                            s_insert->values[i]);
                     }
                 }
                 else
@@ -873,25 +952,39 @@ inf_where *novoResWhere(void *tk, int id)
 {
     if (id == STRING || id == ABRE_PARENT || id == FECHA_PARENT)
         return novoTokenWhere((char *)tk, id);
+
     inf_where *novo = uffslloc(sizeof(inf_where));
     novo->id = id;
+
     if (id == NULLA)
+    {
         novo->token = COLUNA_NULL;
-    else if (novo->id == VALUE_NUMBER)
+    }
+    else if (id == VALUE_NUMBER)
     {
         double *tok = uffslloc(sizeof(double));
-        *tok = *((double *)tk);
-        novo->token = (void *)tok;
+        memcpy(tok, tk, sizeof(double));
+        novo->token = tok;
+    }
+    else if (id == VALUE_DATE)
+    {
+        Date *tok = uffslloc(sizeof(Date));
+        memcpy(tok, tk, sizeof(Date));
+        novo->token = tok;
+    }
+    else if (id == BOOLEANO)
+    {
+        char *tok = uffslloc(sizeof(char));
+        memcpy(tok, tk, sizeof(char));
+        novo->token = tok;
     }
     else
-    { // BOOLEANO
-        char *tok = uffslloc(sizeof(char));
-        *tok = *((char *)tk);
-        novo->token = (void *)tok;
+    {
+        return NULL;
     }
+
     return novo;
 }
-
 int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas)
 {
     if (!tok)
@@ -973,6 +1066,17 @@ void printConsulta(Lista *proj, Lista *result)
                 double *n = (double *)(ij->token);
                 printf(" %-10f ", *n);
             }
+            else if (ij->id == 'T')
+            {
+                Date *data = (Date *)ij->token;
+
+                printf(
+                    " %04d-%02d-%02d ",
+                    data->ano,
+                    data->mes,
+                    data->dia
+                );
+            }
             if (j->prox)
                 printf("|");
         }
@@ -1020,6 +1124,14 @@ void adcResultado(Lista *resultado, tupla *tuple, int *indiceProj, int qtdColuna
             double *n = uffslloc(sizeof(double));
             *n = *(double *)(c->valorCampo);
             nw->token = (void *)n;
+        }
+        else if (c->tipoCampo == 'T')
+        {
+            Date *data = (Date *)uffslloc(sizeof(Date));
+
+            memcpy(data, c->valorCampo, sizeof(Date));
+
+            nw->token = (void *)data;
         }
         listNw[i] = nw;
     }
@@ -1722,7 +1834,8 @@ void createTable(rc_insert *t)
             size = sizeof(double);
         else if (t->type[i] == 'C')
             size = sizeof(char);
-
+        else if (t->type[i] == 'T')
+            size = sizeof(Date);
         tupleSize += size; // valor do size
         if (tupleSize > BLOCK_SIZE)
         { // validação para não exceder o limite da tupla

@@ -40,3 +40,10 @@ void printHistory();
 * limpa o histórico de comandos
 */
 void deleteHistory();
+
+//func data
+// Funções para manipulação de datas
+int anoBissexto(int ano);
+int validarData(Date data);
+int converterParaData(const char *texto, Date *data);
+int compararDatas(Date data1, Date data2);

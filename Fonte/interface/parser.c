@@ -188,9 +188,23 @@ void setColumnCreate(char **nome) {
     GLOBAL_PARSER.col_count++;
     GLOBAL_PARSER.step = 2;
 }
-
+//data
 void setColumnTypeCreate(char type){
     GLOBAL_DATA.type[GLOBAL_PARSER.col_count-1] = type;
+
+    if (type == 'T') {
+        char tamanho[20];
+        sprintf(tamanho, "%zu", sizeof(Date));
+
+        GLOBAL_DATA.values[GLOBAL_PARSER.col_count-1] =
+            uffsRealloc(
+                GLOBAL_DATA.values[GLOBAL_PARSER.col_count-1],
+                sizeof(char) * (strlen(tamanho) + 1)
+            );
+
+        strcpy(GLOBAL_DATA.values[GLOBAL_PARSER.col_count-1], tamanho);
+    }
+
     GLOBAL_PARSER.step++;
 }
 
