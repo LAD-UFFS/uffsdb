@@ -10,6 +10,7 @@
 #include "misc.h"
 #include "sqlcommands.h"
 #include "buffer.h"
+#include "date.h"
 
 
 /* ----------------------------------------------------------------------------------------------
@@ -784,10 +785,14 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
     // cd /home/uffs/uffsdb/Fonte && make clean && make 2>&1
     // adicionamos isso:
     int nTam;
-    if (tipo == 'S')
-    {
+    if (tipo == 'S')    {
         // printf("é string");
         nTam = tam;
+    }
+    else if (tipo == 'T')
+    {
+        // printf("é date");
+        nTam = TAM_TEXTO_DATA;
     }
     else
     {
