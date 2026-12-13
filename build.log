@@ -1,0 +1,3 @@
+lex -o interface/lex.yy.c interface/lex.l
+yacc -d -o interface/y.tab.c interface/yacc.y
+gcc *.c -Wall -g -Iinclude interface/*.c -lfl -lm -pthread -lreadline -o uffsdb
