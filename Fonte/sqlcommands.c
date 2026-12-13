@@ -932,6 +932,13 @@ inf_where *novoResWhere(void *tk, int id)
         *tok = *((double *)tk);
         novo->token = (void *)tok;
     }
+
+    else if (novo->id == DATA)
+    { // preserva a quantidade de dias como inteiro
+        int *tok = uffslloc(sizeof(int));
+        *tok = *((int *)tk);
+        novo->token = (void *)tok;
+    }
     else
     { // BOOLEANO
         char *tok = uffslloc(sizeof(char));
@@ -939,6 +946,80 @@ inf_where *novoResWhere(void *tk, int id)
         novo->token = (void *)tok;
     }
     return novo;
+}
+
+char buscaTipoColuna(inf_where *w, tp_table *colunas, int qtdColunas){
+    if(w == NULL || w->id != OBJETO) return 0;
+
+    for(int j = 0; j < qtdColunas; j++){
+        if(!strcmp(w->token, colunas[j].nome))
+            return colunas[j].tipo;
+    }
+
+    return 0;
+}
+
+int operandoDataValido(inf_where *w, tp_table *colunas, int qtdColunas){
+    if(w == NULL) return 0;
+
+    if(w->id == OBJETO){
+        if(buscaTipoColuna(w, colunas, qtdColunas) == 'T') return 1;
+        return 0;
+    }
+
+    if(w->id == STRING){
+        int dias = 0;
+        return extraiDias(w, &dias);
+    }
+
+    return 0;
+}
+
+int validaTrechoData(Nodo *ini, Nodo *fim, tp_table *colunas, int qtdColunas){
+    inf_where *esq = NULL, *dir = NULL;
+    int qtdEsq = 0, qtdDir = 0;
+    int rel = 0, temData = 0, arit = 0;
+    char *nomeCol = NULL;
+
+    for(Nodo *j = ini; j != fim; j = j->prox){
+        inf_where *w = (inf_where *)j->inf;
+        if(buscaTipoColuna(w, colunas, qtdColunas) == 'T'){
+            temData = 1;
+            nomeCol = w->token;
+        }
+        if(w->id == ABRE_PARENT || w->id == FECHA_PARENT)
+            continue;
+        if(w->id == RELACIONAL){
+            rel++;
+            continue;
+        }
+        if(w->id == ARITIMETICO || w->id == SINAL){
+            arit = 1;
+            continue;
+        }
+        if(rel == 0){
+            esq = w;
+            qtdEsq++;
+        } else {
+            dir = w;
+            qtdDir++;
+        }
+    }
+
+    if(temData == 0)
+        return 1;
+
+    if(arit == 1 || rel != 1 || qtdEsq != 1 || qtdDir != 1){
+        printf("Data inválida para a coluna %s (use AAAA-MM-DD).\n", nomeCol);
+        return 0;
+    }
+
+    if(!operandoDataValido(esq, colunas, qtdColunas) || !operandoDataValido(dir, colunas, qtdColunas)){
+        printf("Data inválida para a coluna %s (use AAAA-MM-DD).\n", nomeCol);
+        return 0;
+    }
+
+    return 1;
 }
 
 int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas)
@@ -961,6 +1042,17 @@ int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas)
             }
         }
     }
+    Nodo *ini = tok->prim;
+    for(Nodo *j = ini; j != NULL; j = j->prox){
+        inf_where *w = j->inf;
+        if(w->id == LOGICO){
+            if(validaTrechoData(ini, j, colunas, qtdColunas) == 0)
+                return 0;
+            ini = j->prox;
+        }
+    }
+    if(validaTrechoData(ini, NULL, colunas, qtdColunas) == 0)
+        return 0;
     return 1;
 }
 

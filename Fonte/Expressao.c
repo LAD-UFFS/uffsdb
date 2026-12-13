@@ -10,6 +10,39 @@
 #include "types.h"
 #include "Utility.h"
 #include "sqlcommands.h"
+#include "misc.h"
+
+int literalDataParaDias(char *orig, int *dias){
+    if(orig == NULL) return 0;
+
+    int tam = strlen(orig);
+    if(tam != 12 || orig[0] != '\'' || orig[11] != '\'')
+        return 0;
+
+    char dataStr[11];
+    for(int i = 0; i < 10; i++){
+        dataStr[i] = orig[i + 1];
+    }
+    dataStr[10] = '\0';
+
+    return dataParaDias(dataStr, dias);
+}
+
+int extraiDias(inf_where *w, int *dias){
+    if(w == NULL) return 0;
+
+    if(w->id == DATA){
+        int *valor = w->token;
+        *dias = *valor;
+        return 1;
+    }
+
+    if(w->id == STRING){
+        return literalDataParaDias(w->token, dias);
+    }
+
+    return 0;
+}
 
 int operador(int id){
   return (id == SINAL) || (id == ARITIMETICO);
@@ -42,7 +75,8 @@ char buscaTipoObjecto(inf_where *iw,tupla *tuple){
   char tipo = iw->id;
   if(iw->id == OBJETO){
     char c = buscaColuna(tuple,(char *)iw->token)->tipoCampo;
-    tipo = (c == 'S' || c == 'C') ? STRING : VALUE_NUMBER;
+    if(c == 'T') tipo = DATA; // condição para verificar se é tipo data
+    else tipo = (c == 'S' || c == 'C') ? STRING : VALUE_NUMBER; // segue a mesma logica de antes 
   }
   return tipo;
 }
@@ -51,11 +85,12 @@ char validaExp(Lista *l,tupla *tuple){
     for(Nodo *i = l->prim; i; i = i->prox){
         inf_where *iw = (inf_where *)(i->inf);
         char tipo1 = buscaTipoObjecto(iw, tuple);
-        if(tipo1 != STRING && tipo1 != VALUE_NUMBER) continue;
+        if(tipo1 != STRING && tipo1 != VALUE_NUMBER && tipo1 != DATA) continue; // acrecentamos o tipo data para que ele não ignore
         for(Nodo *j = i->prox; j; j = j->prox){
             char tipo2 = buscaTipoObjecto((inf_where *)(j->inf),tuple);
             if(tipo2 == LOGICO) break;
             if((tipo2 == STRING && tipo1 == VALUE_NUMBER) || (tipo2 == VALUE_NUMBER && tipo1 == STRING) ) return 0;
+            if((tipo1 == DATA && tipo2 == VALUE_NUMBER) || (tipo2 == DATA && tipo1 == VALUE_NUMBER)) return 0; // nova linha para não comparar tipo data com valores numericos
         }
     }
     return 1;
@@ -173,6 +208,7 @@ void substitui(Lista *l,tupla *tuple){
       if(iw->token == COLUNA_NULL) iw->id = NULLA;
       else if(c->tipoCampo == 'S' || c->tipoCampo == 'C') iw->id = STRING;
       else if(c->tipoCampo == 'I' || c->tipoCampo == 'D') iw->id = VALUE_NUMBER;
+      else if(c->tipoCampo == 'T') iw->id = DATA; // identifica o valor da coluna como tipo data
     }
     else if(iw->id == VALUE_NUMBER){//todo inteiro vai pra double.
       double *num = uffslloc(sizeof(double));
@@ -190,7 +226,7 @@ column *buscaColuna(tupla *tuple, char *str){
 }
 
 void *converter(char tipo,char* valor){
-    if(valor == COLUNA_NULL) return COLUNA_NULL;
+    if(valor == COLUNA_NULL) return COLUNA_NULL; 
     if(tipo == 'S' || tipo == 'C'){
         char *str = uffslloc(sizeof(char)*strlen(valor)+3);
         str[0] = '\0'; //não retire.
@@ -200,6 +236,11 @@ void *converter(char tipo,char* valor){
         return (void *)str;
     }
 
+    if(tipo == 'T'){
+      int *dias = uffslloc(sizeof(int));
+      *dias = *(int *)valor;
+      return dias;
+    }
     double *num = uffslloc(sizeof(double));
     if(tipo == 'I') *num = (*((int *)valor))*1.0;
     else *num = *(double *)valor;
@@ -225,12 +266,23 @@ Lista *relacoes(Lista *l){
                 rmvNodoPtr(r,r->ult);
             }
         }
-        else if((iw->id == VALUE_NUMBER || iw->id == STRING || iw->id == NULLA) && p->tam == 2){
+        else if((iw->id == VALUE_NUMBER || iw->id == STRING || iw->id == NULLA || iw->id == DATA) && p->tam == 2){ //inclusão tipo data
             inf_where *oper = pop(p);
             inf_where *op = pop(p);
             char val = 0;
             char *oper2 = (char *)(oper->token);
             if (op->id == NULLA || iw->id == NULLA)  val = 0;
+            else if(op->id == DATA || iw->id == DATA){
+                int d1, d2;
+                if(extraiDias(op, &d1) && extraiDias(iw, &d2)){
+                    if(!strcmp(oper2,">")) val = d1 > d2;
+                    else if(!strcmp(oper2,">=")) val = d1 >= d2;
+                    else if(!strcmp(oper2,"<")) val = d1 < d2;
+                    else if(!strcmp(oper2,"<=")) val = d1 <= d2;
+                    else if(!strcmp(oper2,"=")) val = d1 == d2;
+                    else if(!strcmp(oper2,"!=")) val = d1 != d2;
+                }
+            }
             else if(!strcmp(oper2,">")){
                 if(op->id == STRING)
                 val = strcmp((char *)(op->token), (char *)(iw->token)) > 0;
