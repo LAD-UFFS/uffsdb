@@ -348,7 +348,9 @@ void clear()
 
 int anoBissexto(int ano)
 {
-    return (ano % 4 == 0 && ano % 100 != 0) || ano % 400 == 0;
+    if((ano % 4 == 0 && ano % 100 != 0) || ano % 400 == 0)
+        return 1;
+    return 0;
 }
 
 int diasNoMes(int mes, int ano)
@@ -359,6 +361,13 @@ int diasNoMes(int mes, int ano)
     return dias[mes - 1];
 }
 
+int ehNumero(char caractere)
+{
+    if (caractere >= '0' && caractere <= '9')
+        return 1;
+    return 0;
+}
+
 // le uma data no formato AAAA-MM-DD; retorna 1 se for valida e 0 se nao for
 int leData(char *str, tp_data *d)
 {
@@ -367,7 +376,7 @@ int leData(char *str, tp_data *d)
 
     for (int i = 0; i < 10; i++)
     {
-        if (i != 4 && i != 7 && !isdigit((unsigned char)str[i]))
+        if (i != 4 && i != 7 && !ehNumero(str[i]))
             return 0;
     }
 
