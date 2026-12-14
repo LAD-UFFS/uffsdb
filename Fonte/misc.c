@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include <readline/history.h>
 
+#include "misc.h"
 #include "memoryContext.h"
 #include "macros.h"
 #include "types.h"
@@ -343,4 +344,98 @@ double convertD(char u[])
 void clear()
 {
     system("clear");
+}
+
+//tipo data manipulação dedados
+
+// Verifica se um ano é bissexto.
+int anoBissexto(int ano)
+{
+    return (ano % 400 == 0) || (ano % 4 == 0 && ano % 100 != 0);
+}
+
+// Valida uma data considerando as regras do calendário gregoriano.
+int validarData(Date data)
+{
+    int diasMes[] = {
+        31, 28, 31, 30, 31, 30,
+        31, 31, 30, 31, 30, 31
+    };
+
+    if (data.ano < 1 || data.ano > 9999)
+        return 0;
+
+    if (data.mes < 1 || data.mes > 12)
+        return 0;
+
+    if (anoBissexto(data.ano))
+        diasMes[1] = 29;
+
+    if (data.dia < 1 || data.dia > diasMes[data.mes - 1])
+        return 0;
+
+    return 1;
+}
+
+// Converte uma string no formato YYYY-MM-DD para uma estrutura Date.
+// Retorna 1 em caso de sucesso e 0 se a data for inválida.
+int converterParaData(const char *texto, Date *data)
+{
+    int i;
+
+    if (texto == NULL || data == NULL)
+        return 0;
+
+    // O formato esperado possui exatamente 10 caracteres.
+    if (strlen(texto) != 10)
+        return 0;
+
+    // Verifica os separadores.
+    if (texto[4] != '-' || texto[7] != '-')
+        return 0;
+
+    // Verifica se os demais caracteres são numéricos.
+    for (i = 0; i < 10; i++)
+    {
+        if (i == 4 || i == 7)
+            continue;
+
+        if (texto[i] < '0' || texto[i] > '9')
+            return 0;
+    }
+
+    // Converte os componentes da data.
+    data->ano =
+        (texto[0] - '0') * 1000 +
+        (texto[1] - '0') * 100 +
+        (texto[2] - '0') * 10 +
+        (texto[3] - '0');
+
+    data->mes =
+        (texto[5] - '0') * 10 +
+        (texto[6] - '0');
+
+    data->dia =
+        (texto[8] - '0') * 10 +
+        (texto[9] - '0');
+
+    return validarData(*data);
+}
+
+// Compara duas datas cronologicamente.
+// Retorna -1 se data1 < data2.
+// Retorna  0 se data1 == data2.
+// Retorna  1 se data1 > data2.
+int compararDatas(Date data1, Date data2)
+{
+    if (data1.ano != data2.ano)
+        return (data1.ano > data2.ano) ? 1 : -1;
+
+    if (data1.mes != data2.mes)
+        return (data1.mes > data2.mes) ? 1 : -1;
+
+    if (data1.dia != data2.dia)
+        return (data1.dia > data2.dia) ? 1 : -1;
+
+    return 0;
 }

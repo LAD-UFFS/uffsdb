@@ -14,9 +14,14 @@ void* uffsllocType(size_t size, MemoryContextType type) {
     //      o que acaba usando muito espaço, duas alocações de 1 byte usam 18.
     size += 1;
     if(size > MEMORY_CONTEXT_SIZE) {
-        printf("ERROR: Memory %zu bigger than context size %d\n", size, MEMORY_CONTEXT_SIZE);
-        return NULL;
-    }
+    printf(
+        "ERROR: Memory %zu bigger than context size %d | Caller: %p\n",
+        size,
+        MEMORY_CONTEXT_SIZE,
+        __builtin_return_address(0)
+    );
+    return NULL;
+}
     MemoryContext *context = type == TEMPORARY ? root.temporary : root.permanent;
     while(context) {
         // confere se na lista tem algum filho com um espacinho que não foi usado antes
@@ -81,10 +86,13 @@ void *uffsRealloc(void *ptr, size_t newSize) {
     }
     void *newPtr = uffslloc(newSize);
 
-    memcpy(newPtr, ptr, oldSize); 
-    return newPtr;
+if (newPtr == NULL) {
+    return NULL;
 }
 
+memcpy(newPtr, ptr, oldSize);
+return newPtr;
+}
 void destroyMemoryContext() {
     if (root.temporary) {
         uffsFreeRecursive(root.temporary);

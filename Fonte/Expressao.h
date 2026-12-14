@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.h"
+#include "misc.h"
 
 #define LOGICO 1
 #define RELACIONAL 2
@@ -13,7 +14,7 @@
 #define VALUE_NUMBER 9
 #define BOOLEANO 10
 #define NULLA 11
-
+#define VALUE_DATE 12
 // Prototipos atualizados para refletir Expressao.c
 char precedArit(int id);
 int operador(int id);

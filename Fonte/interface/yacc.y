@@ -41,16 +41,17 @@ int yywrap() {
     int subtok;
     char *strval;
 }
-
+//data inserido
 %token  INSERT      INTO        VALUES      SELECT      FROM
         CREATE      TABLE       INTEGER     VARCHAR     DOUBLE
-        CHAR        PRIMARY     KEY         REFERENCES  DATABASE
-        DROP        OBJECT      NUMBER      VALUE       QUIT
-        LIST_TABLES LIST_TABLE  CONNECT     HELP        LIST_DBASES
-        CLEAR       CONTR       WHERE       OPERADOR    RELACIONAL
-        LOGICO      ASTERISCO   SINAL       FECHA_P     ABRE_P
-        STRING      INDEX       ON          IMPLEMENT   HISTORY 
-        DELETE      DELETE_HISTORY  UPDATE  SET         FOREIGN;
+        CHAR        DATE        PRIMARY     KEY         REFERENCES
+        DATABASE    DROP        OBJECT      NUMBER      VALUE
+        QUIT        LIST_TABLES LIST_TABLE  CONNECT     HELP
+        LIST_DBASES CLEAR       CONTR      WHERE       OPERADOR
+        RELACIONAL  LOGICO      ASTERISCO   SINAL       FECHA_P
+        ABRE_P      STRING      INDEX       ON          IMPLEMENT
+        HISTORY     DELETE      DELETE_HISTORY  UPDATE  SET
+        FOREIGN;
 %%
 start: insert | select | delete | update | create_table | create_database | drop_table | drop_database
      | table_attr | list_tables | connection | exit_program | semicolon {GLOBAL_PARSER.consoleFlag = 1; return 0;}
@@ -172,11 +173,13 @@ fk_source_column: OBJECT {setFKSourceColumn(yytext);};
 fk_target_table: OBJECT {setFKTableCreate(yytext);};
 
 fk_target_column: OBJECT {setFKColumnCreate(yytext);};
-
+//tipo data adicionado
 type: INTEGER {setColumnTypeCreate('I');}
     | VARCHAR {setColumnTypeCreate('S');} parentesis_open NUMBER {setColumnSizeCreate(yylval.strval);} parentesis_close
-    | DOUBLE {setColumnTypeCreate('D');};
-    | CHAR {setColumnTypeCreate('C');};
+    | DOUBLE {setColumnTypeCreate('D');}
+    | CHAR {setColumnTypeCreate('C');}
+    | DATE {setColumnTypeCreate('T');}
+    ; 
 
 column_create: OBJECT {setColumnCreate(yytext);};
 
