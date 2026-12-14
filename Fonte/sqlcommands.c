@@ -929,6 +929,17 @@ inf_where *novoResWhere(void *tk, int id)
     return novo;
 }
 
+static int validaDataLiteralWhere(const char *str)
+{
+    size_t len = strlen(str);
+    if (len != 12 || str[0] != '\'' || str[len - 1] != '\'')
+        return 0;
+    char buf[TAMANHO_DATE];
+    memcpy(buf, str + 1, TAMANHO_DATE - 1);
+    buf[TAMANHO_DATE - 1] = '\0';
+    return validaData(buf);
+}
+
 int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas)
 {
     if (!tok)
@@ -949,6 +960,62 @@ int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas)
             }
         }
     }
+
+    Nodo *seg = tok->prim;
+    while (seg)
+    {
+        int temDate = 0;
+        Nodo *fim = seg;
+        while (fim && ((inf_where *)fim->inf)->id != LOGICO)
+        {
+            inf_where *iw = (inf_where *)fim->inf;
+            if (iw->id == OBJETO)
+            {
+                for (int j = 0; j < qtdColunas; j++)
+                {
+                    if (strcmp((char *)iw->token, colunas[j].nome) == 0 && colunas[j].tipo == 'T')
+                    {
+                        temDate = 1;
+                        break;
+                    }
+                }
+            }
+            fim = fim->prox;
+        }
+        if (temDate)
+        {
+            for (Nodo *n = seg; n != fim; n = n->prox)
+            {
+                inf_where *iw = (inf_where *)n->inf;
+                if (iw->id == STRING)
+                {
+                    if (!validaDataLiteralWhere((char *)iw->token))
+                    {
+                        printf("ERROR: invalid date in WHERE clause (expected YYYY-MM-DD).\n");
+                        return 0;
+                    }
+                }
+                else if (iw->id == OBJETO)
+                {
+                    for (int j = 0; j < qtdColunas; j++)
+                    {
+                        if (strcmp((char *)iw->token, colunas[j].nome) == 0 && colunas[j].tipo != 'T')
+                        {
+                            printf("ERROR: incompatible types with DATE in WHERE clause.\n");
+                            return 0;
+                        }
+                    }
+                }
+                else if (iw->id == VALUE_NUMBER || iw->id == ARITIMETICO || iw->id == SINAL)
+                {
+                    printf("ERROR: invalid operation with DATE in WHERE clause.\n");
+                    return 0;
+                }
+            }
+        }
+        seg = fim ? fim->prox : NULL;
+    }
+
     return 1;
 }
 
@@ -1367,6 +1434,7 @@ void op_update(Lista *toUpdateTuples, inf_query *query)
                         char v[TAMANHO_DATE];
                         memset(v, 0, TAMANHO_DATE);
                         strncpy(v, newValue, TAMANHO_DATE - 1);
+                        pagina->data[t->offset + 1 + i] = 0;
                         void *end_data = pagina->data + t->offset + 1 + offsetVal + t->ncols;
                         memcpy(end_data, v, tamanho);
                     }
