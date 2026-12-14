@@ -10,6 +10,7 @@
 #include "misc.h"
 #include "sqlcommands.h"
 #include "buffer.h"
+#include "date.h"
 
 
 /* ----------------------------------------------------------------------------------------------
@@ -834,16 +835,20 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
 
     // cd /home/uffs/uffsdb/Fonte && make clean && make 2>&1
     // adicionamos isso:
-    int nTam;
-    if (tipo == 'S')
-    {
+    int nTam = (valorCampo == COLUNA_NULL) ? 0 : strlen(valorCampo); // char e double usam o tamanho do texto
+    if (tipo == 'S')    {
         // printf("é string");
         nTam = tam;
+    }
+    else if (tipo == 'T')
+    {
+        // printf("é date");
+        nTam = TAM_TEXTO_DATA;
     }
     else
     {
         // printf("não string");
-        if (tipo == 'I')
+        if (tipo == 'I' && valorCampo != COLUNA_NULL)
         {
             // printf("inteiro");
             long ajuda = (long)strtol(valorCampo, NULL, 10);
@@ -1050,6 +1055,8 @@ void printTable(char *tbl)
                 printf(" %-10s   |", " char");
             else if (tab3[l].tipo == 'D')
                 printf(" %-10s   |", " double");
+            else if (tab3[l].tipo == 'T')
+                printf(" %-10s   |", " date");
 
             printf(" %-10s ", (tab3[l].chave == PK || tab3[l].chave == FK) ? "not null" : "null");
 
