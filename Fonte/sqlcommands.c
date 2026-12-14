@@ -16,6 +16,20 @@
 #include "Expressao.h"
 #include "bufferManager.h"
 
+
+/*
+Verifica integer overflow em campos INT
+É usada em Insert() pra ativar a flag que barra a inserção no banco
+*/
+static int integerValueOutOfRange(const char *value)
+{
+    char *endptr;
+    errno = 0;
+    long parsed = strtol(value, &endptr, 10);
+
+    return errno == ERANGE || parsed < INT32_MIN || parsed > INT32_MAX;
+}
+
 /* ----------------------------------------------------------------------------------------------
     Objetivo:   Recebe o nome de uma tabela e engloba as funções leObjeto() e leSchema().
     Parametros: Nome da Tabela, Objeto da Tabela e tabela.
@@ -52,7 +66,7 @@ int allColumnsExists(rc_insert *s_insert, table *tabela)
 ////
 int typesCompatible(char table_type, char insert_type)
 {
-    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S');
+    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S') || (table_type == 'T' && insert_type == 'S');
 }
 ////
 // Busca o tipo do valor na inserção *s_insert do valor que irá para *columnName
@@ -232,7 +246,7 @@ int verificaChaveFK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
                     if (objcmp(c->nomeCampo, attApt) == 0)
                     {
 
-                        if (c->tipoCampo == 'S')
+                        if (c->tipoCampo == 'S' || c->tipoCampo == 'T')
                         {
                             if (objcmp(c->valorCampo, valorCampo) == 0)
                             {
@@ -314,7 +328,7 @@ int verificaChavePK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
                 column *c = &pagina->tuplas[j].column[i];
                 if (objcmp(c->nomeCampo, nomeCampo) == 0)
                 {
-                    if (c->tipoCampo == 'S')
+                    if (c->tipoCampo == 'S' || c->tipoCampo == 'T')
                     {
                         if (objcmp(c->valorCampo, valorCampo) == 0)
                         {
@@ -652,6 +666,18 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             memcpy(bufferTuple + offsetBuffer, &valorChar, sizeof(char));
             offsetBuffer += sizeof(valorChar);
         }
+        else if (auxT[t].tipo == 'T')
+        { // Grava um dado do tipo date (AAAA-MM-DD).
+            tp_data d;
+            if (!leData(auxC->valorCampo, &d))
+            {
+                printf("ERROR: invalid date \"%s\" for column \"%s\". Expected format: YYYY-MM-DD.\n", auxC->valorCampo, auxC->nomeCampo);
+                erro = ERRO_NO_TIPO_DATA;
+                goto fim;
+            }
+            memcpy(bufferTuple + offsetBuffer, auxC->valorCampo, auxT[t].tam);
+            offsetBuffer += auxT[t].tam;
+        }
     }
     erro = SUCCESS;
     pagina->nrec++;
@@ -662,7 +688,7 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
     // fwrite(buffer, sizeof(tp_pagina), 1, dados);
     bm_marcarDirtyBit(pagina); // ao invés de escrevermos a página no disco, APENAS marcamos a página como MODIFICADA no buffer pool, pois se ela estiver marcada como modificada, se tudo der certo, uma hora hora ela vai pro disco // (criei uma função pois achei que seria mais fácil, já que fazemos isso em vários lugares no código)
     bm_despinarPagina(pagina);
-    DEBUG_PRINT("INSERT - Block size written in file: %d", sizeof(tp_pagina));
+    DEBUG_PRINT("INSERT - Block size written in file: %zu", sizeof(tp_pagina));
 
     /*printf("DEPOIS DO INSERT\n");
 
@@ -714,7 +740,12 @@ void insert(rc_insert *s_insert)
                 if (typesCompatible(esquema->tipo, getInsertedType(s_insert, esquema->nome, tabela)))
                 {
                     char *valor = getInsertedValue(s_insert, esquema->nome, tabela);
-                    if (esquema->tipo == 'S' && valor != NULL && valor != COLUNA_NULL && (int)strlen(valor) > esquema->tam)
+                    if (esquema->tipo == 'I' && valor != NULL && valor != COLUNA_NULL && integerValueOutOfRange(valor))
+                    {
+                        printf("ERROR: integer value out of range for column \"%s\" (expected: %d to %d).\n", esquema->nome, INT32_MIN, INT32_MAX);
+                        flag = 1;
+                    }
+                    else if (esquema->tipo == 'S' && valor != NULL && valor != COLUNA_NULL && (int)strlen(valor) > esquema->tam)
                     {
                         printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", esquema->nome, esquema->tam, (int)strlen(valor));
                         flag = 1;
@@ -754,8 +785,19 @@ void insert(rc_insert *s_insert)
                     s_insert->type[i] = 'D';
                 }
 
+                if (s_insert->type[i] == 'S' && tabela->esquema[i].tipo == 'T')
+                {
+                    s_insert->type[i] = 'T';
+                }
+
                 if (s_insert->type[i] == tabela->esquema[i].tipo)
-                    if (tabela->esquema[i].tipo == 'S' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && (int)strlen(s_insert->values[i]) > tabela->esquema[i].tam)
+                {
+                    if (tabela->esquema[i].tipo == 'I' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && integerValueOutOfRange(s_insert->values[i]))
+                    {
+                        printf("ERROR: integer value out of range for column \"%s\" (expected: %d to %d).\n", tabela->esquema[i].nome, INT32_MIN, INT32_MAX);
+                        flag = 1;
+                    }
+                    else if (tabela->esquema[i].tipo == 'S' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && (int)strlen(s_insert->values[i]) > tabela->esquema[i].tam)
                     {
                         printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", tabela->esquema[i].nome, tabela->esquema[i].tam, (int)strlen(s_insert->values[i]));
                         flag = 1;
@@ -764,6 +806,7 @@ void insert(rc_insert *s_insert)
                     {
                         colunas = insereValor(tabela, colunas, tabela->esquema[i].nome, s_insert->values[i]);
                     }
+                }
                 else
                 {
                     printf("ERROR: data type invalid to column '%s' of relation '%s' (expected: %c, received: %c).\n", tabela->esquema[i].nome, tabela->nome, tabela->esquema[i].tipo, s_insert->type[i]);
@@ -881,7 +924,7 @@ int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas)
                 achou = (strcmp(str, colunas[j].nome) == 0);
             if (!achou)
             {
-                printf("A coluna %s não pertene a tabela.\n", str);
+                printf("A coluna %s não pertence a tabela.\n", str);
                 return 0;
             }
         }
@@ -901,7 +944,7 @@ void printConsulta(Lista *proj, Lista *result)
     {
         inf_where *jw = (inf_where *)(j->inf);
 
-        if (jw->id == (int)'S')
+        if (jw->id == (int)'S' || jw->id == (int)'T')
             printf(" %-20s ", (char *)(i->inf));
         else
             printf(" %-10s ", (char *)(i->inf));
@@ -913,7 +956,7 @@ void printConsulta(Lista *proj, Lista *result)
     for (Nodo *j = ((Lista *)(result->prim->inf))->prim; j; j = j->prox)
     {
         inf_where *jw = (inf_where *)(j->inf);
-        printf("%s", (jw->id == (int)'S') ? "----------------------" : "------------");
+        printf("%s", (jw->id == (int)'S' || jw->id == (int)'T') ? "----------------------" : "------------");
         if (j->prox)
             printf("+");
     }
@@ -928,12 +971,12 @@ void printConsulta(Lista *proj, Lista *result)
 
             if (ij->token == COLUNA_NULL)
             {
-                if (ij->id == 'S')
+                if (ij->id == 'S' || ij->id == 'T')
                     printf(" %-20s ", "NULL");
                 else
                     printf(" %-10s ", "NULL");
             }
-            else if (ij->id == 'S')
+            else if (ij->id == 'S' || ij->id == 'T')
                 printf(" %-20s ", (char *)ij->token);
             else if (ij->id == 'I')
             {
@@ -952,7 +995,7 @@ void printConsulta(Lista *proj, Lista *result)
         }
         printf("\n");
     }
-    printf("\n %d Linha%s.\n", result->tam, result->tam == 1 ? "" : "s");
+    printf("\n %d Row%s.\n", result->tam, result->tam == 1 ? "" : "s");
     bm_printHeaderBufferPool();
 }
 
@@ -970,7 +1013,7 @@ void adcResultado(Lista *resultado, tupla *tuple, int *indiceProj, int qtdColuna
 
         if (c->valorCampo == (void *)COLUNA_NULL)
             nw->token = COLUNA_NULL;
-        else if (c->tipoCampo == 'S')
+        else if (c->tipoCampo == 'S' || c->tipoCampo == 'T')
         {
             char *str = uffslloc(sizeof(char) * strlen(c->valorCampo));
             str[0] = '\0';
@@ -1032,20 +1075,12 @@ void op_delete(Lista *toDeleteTuples, char *tabelaName)
         }
         // aqui realmente ocorre a exclusão
         pagina->data[t->offset] = 1; // marca a tupla como deletada
-        // TEMOS QUE AJUSTAR:
-        // buffer->db = 1; //marca a página como modificada
-        bm_despinarPagina(pagina);
         pagina->nrec--;
+        bm_marcarDirtyBit(pagina); // marca TODA página alterada como modificada, não só a última; senão as exclusões dos blocos anteriores se perdem quando a página sai do buffer ou no exit
+        bm_despinarPagina(pagina);
         countDeletedTuples++;
     }
 
-    // write the last buffer
-    if (pagina != NULL)
-    { // se sobrou alguma página carregada na memória no final do laço, ele força a gravação dela no disco para garantir que a última exclusão seja salva
-        bm_marcarDirtyBit(pagina);
-        bm_despinarPagina(pagina);
-        // writeBufferToDisk(pagina, &objeto);
-    }
     printf("DELETED %d %s\n", countDeletedTuples, (countDeletedTuples != 1) ? "rows" : "row");
     bm_printHeaderBufferPool();
 }
@@ -1084,6 +1119,9 @@ char identificaTipoValor(char *valor)
 {
     if (!valor || strlen(valor) == 0)
         return 'N'; // NULL
+
+    if (strcmp(valor, "-") == 0)
+    return 'S';
 
     // Verifica se é um único caractere não-numérico
     if (strlen(valor) == 1 && !isdigit(valor[0]) && valor[0] != '-')
@@ -1216,6 +1254,13 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
         if (expectedType == 'C' && strlen(newValue) > 1)
         {
             printf("ERROR: column \"%s\" expects single char value.\n", columnName);
+            return 0;
+        }
+
+        tp_data d;
+        if (expectedType == 'T' && !leData(newValue, &d))
+        {
+            printf("ERROR: invalid date \"%s\" for column \"%s\". Expected format: YYYY-MM-DD.\n", newValue, columnName);
             return 0;
         }
 
@@ -1701,6 +1746,8 @@ void createTable(rc_insert *t)
             size = sizeof(double);
         else if (t->type[i] == 'C')
             size = sizeof(char);
+        else if (t->type[i] == 'T')
+            size = TAMANHO_DATA;
 
         tupleSize += size; // valor do size
         if (tupleSize > BLOCK_SIZE)

@@ -40,3 +40,10 @@ void printHistory();
 * limpa o histórico de comandos
 */
 void deleteHistory();
+
+int anoBissexto(int ano);
+int diasNoMes(int mes, int ano);
+/*
+* le uma data no formato AAAA-MM-DD; retorna 1 se for valida e 0 se nao for
+*/
+int leData(char *str, tp_data *d);

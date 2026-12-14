@@ -67,6 +67,7 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
 
         switch (s[count].tipo)
         {
+        case 'T':
         case 'S':
             x = 0;
             while (pagina->data[pos_aux] != '\0')
@@ -172,8 +173,9 @@ void help()
     printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char}.\n");
     printf("\tcolumnN type [attribute]]\t\t  2. Um ou mais atributos opcionais, representados por 'attribute', que podem incluir:\n");
     printf(");\t\t\t\t\t\t     • PRIMARY KEY: Define a coluna como chave primária (PK)\n");
-    printf("\t\t\t\t\t\t     • REFERENCES NOME(COLUMN): Define a coluna como uma chave estrangeira (FK),\n");
-    printf("\t\t\t\t\t\t     especificando a tabela (NOME) e a coluna (COLUMN) que está sendo referenciada.\n");
+    printf("\t\t\t\t\t\t     • REFERENCES NOME(COLUMN) ou FOREIGN KEY (COLUMN) REFERENCES NOME(COLUMN):\n");
+    printf("\t\t\t\t\t\t       Define uma chave estrangeira (FK), especificando a tabela (NOME) e a\n");
+    printf("\t\t\t\t\t\t       coluna (COLUMN) que está sendo referenciada.\n");
     printf("\t\t\t\t\t\t  Não é possível definir restrições de integridade (como not null, unique ou\n");
     printf("\t\t\t\t\t\t  constraint para pk).\n");
     printf("\nDROP TABLE NOME;\t\t\t\t- Exclui uma tabela do banco de dados\n");
@@ -342,4 +344,48 @@ double convertD(char u[])
 void clear()
 {
     system("clear");
+}
+
+int anoBissexto(int ano)
+{
+    if((ano % 4 == 0 && ano % 100 != 0) || ano % 400 == 0)
+        return 1;
+    return 0;
+}
+
+int diasNoMes(int mes, int ano)
+{
+    int dias[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (mes == 2 && anoBissexto(ano))
+        return 29;
+    return dias[mes - 1];
+}
+
+int ehNumero(char caractere)
+{
+    if (caractere >= '0' && caractere <= '9')
+        return 1;
+    return 0;
+}
+
+// le uma data no formato AAAA-MM-DD; retorna 1 se for valida e 0 se nao for
+int leData(char *str, tp_data *d)
+{
+    if (str == NULL || strlen(str) != 10 || str[4] != '-' || str[7] != '-')
+        return 0;
+
+    for (int i = 0; i < 10; i++)
+    {
+        if (i != 4 && i != 7 && !ehNumero(str[i]))
+            return 0;
+    }
+
+    sscanf(str, "%4d-%2d-%2d", &d->ano, &d->mes, &d->dia);
+
+    if (d->ano < 1 || d->mes < 1 || d->mes > 12)
+        return 0;
+    if (d->dia < 1 || d->dia > diasNoMes(d->mes, d->ano))
+        return 0;
+
+    return 1;
 }

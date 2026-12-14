@@ -28,6 +28,13 @@ typedef struct tp_table
     struct tp_table *next;               // Encadeamento para o próximo campo.
 } tp_table;
 
+typedef struct tp_data
+{ // Data separada em partes, usada na validação do tipo DATE.
+    int dia;
+    int mes;
+    int ano;
+} tp_data;
+
 typedef struct column
 {                                       // Estrutura utilizada para inserir em uma tabela, excluir uma tupla e retornar valores de uma página.
     char tipoCampo;                     // Tipo do Campo.
