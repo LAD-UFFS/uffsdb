@@ -40,3 +40,13 @@ void printHistory();
 * limpa o histórico de comandos
 */
 void deleteHistory();
+
+/*
+* tipo DATE ('T'): converte "YYYY-MM-DD" em dias a partir de 0001-01-01.
+*/
+int dataParaDias(const char *str, int *dias);
+
+/*
+* tipo DATE ('T'): escreve em out a data "YYYY-MM-DD" correspondente aos dias.
+*/
+void diasParaData(int dias, char *out);
