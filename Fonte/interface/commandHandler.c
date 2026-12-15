@@ -9,7 +9,7 @@
    #include "commandHandler.h"
 #endif
 
-char *comandos[] = {"select", "from", "where", "insert into", "values", "drop", "create", "table", "database", "index on", "int", "varchar", "char", NULL};
+char *comandos[] = {"select", "from", "where", "insert into", "values", "drop", "create", "table", "database", "index on", "int", "varchar", "char", "double", "date", NULL};
 
 
 // Função que retorna uma palavra que casa com o que foi digitado
