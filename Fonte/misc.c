@@ -162,6 +162,7 @@ void contr()
     printf("\t Igor Beilner, Eliton Traverssini, Régis T. Feyh (15-1)\n");
     printf("\t Matheus A. V. Dall'Rosa (16-1)\n");
     printf("\t Jefferson Coppini, Jonathan Rauber, Nicholas Brutti, Ricardo Müller (16-2)\n\n");
+    printf("\t Arthur Kolankiewicz, Caroline Piazza, David F. Mezadri, Mateus H. Sangalli, Mizael Gobbi (26-2)\n\n");
 }
 ////
 void help()
