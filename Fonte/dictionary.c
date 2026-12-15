@@ -834,8 +834,8 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
 
     // cd /home/uffs/uffsdb/Fonte && make clean && make 2>&1
     // adicionamos isso:
-    int nTam;
-    if (tipo == 'S')
+    int nTam = tam;
+    if (tipo == 'S' || tipo == 'T')
     {
         // printf("é string");
         nTam = tam;
@@ -881,6 +881,10 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
     n = strlen(valorCampo);
 
     if (tipo == 'C')
+    {
+        nTam = n;
+    }
+    else if (tipo == 'D' && n > nTam)
     {
         nTam = n;
     }
@@ -1050,6 +1054,8 @@ void printTable(char *tbl)
                 printf(" %-10s   |", " char");
             else if (tab3[l].tipo == 'D')
                 printf(" %-10s   |", " double");
+            else if (tab3[l].tipo == 'T')
+                printf(" %-10s   |", " date");
 
             printf(" %-10s ", (tab3[l].chave == PK || tab3[l].chave == FK) ? "not null" : "null");
 

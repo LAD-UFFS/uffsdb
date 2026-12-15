@@ -44,7 +44,7 @@ int yywrap() {
 
 %token  INSERT      INTO        VALUES      SELECT      FROM
         CREATE      TABLE       INTEGER     VARCHAR     DOUBLE
-        CHAR        PRIMARY     KEY         REFERENCES  DATABASE
+        CHAR        DATE        PRIMARY     KEY         REFERENCES  DATABASE
         DROP        OBJECT      NUMBER      VALUE       QUIT
         LIST_TABLES LIST_TABLE  CONNECT     HELP        LIST_DBASES
         CLEAR       CONTR       WHERE       OPERADOR    RELACIONAL
@@ -175,8 +175,9 @@ fk_target_column: OBJECT {setFKColumnCreate(yytext);};
 
 type: INTEGER {setColumnTypeCreate('I');}
     | VARCHAR {setColumnTypeCreate('S');} parentesis_open NUMBER {setColumnSizeCreate(yylval.strval);} parentesis_close
-    | DOUBLE {setColumnTypeCreate('D');};
-    | CHAR {setColumnTypeCreate('C');};
+    | DOUBLE {setColumnTypeCreate('D');}
+    | CHAR {setColumnTypeCreate('C');}
+    | DATE {setColumnTypeCreate('T');};
 
 column_create: OBJECT {setColumnCreate(yytext);};
 

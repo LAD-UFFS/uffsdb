@@ -66,7 +66,7 @@ int allColumnsExists(rc_insert *s_insert, table *tabela)
 ////
 int typesCompatible(char table_type, char insert_type)
 {
-    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S');
+    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S') || (table_type == 'T' && (insert_type == 'S' || insert_type == 'T'));
 }
 ////
 // Busca o tipo do valor na inserção *s_insert do valor que irá para *columnName
@@ -174,6 +174,10 @@ char *getInsertedValue(rc_insert *s_insert, char *columnName, table *tabela)
     {
         sprintf(noValue, "0.0");
     }
+    else if (tipo == 'T')
+    {
+        return COLUNA_NULL;
+    }
     else
     {
         noValue[0] = '\0';
@@ -277,6 +281,14 @@ int verificaChaveFK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
                                 return SUCCESS;
                             }
                         }
+                        else if (c->tipoCampo == 'T')
+                        {
+                            char norm1[11], norm2[11];
+                            if (parseDate(c->valorCampo, norm1) && parseDate(valorCampo, norm2) && strcmp(norm1, norm2) == 0)
+                            {
+                                return SUCCESS;
+                            }
+                        }
                         else
                         {
                             return ERRO_CHAVE_ESTRANGEIRA;
@@ -356,6 +368,14 @@ int verificaChavePK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
                     else if (c->tipoCampo == 'C')
                     {
                         if (c->valorCampo == valorCampo)
+                        {
+                            return ERRO_CHAVE_PRIMARIA;
+                        }
+                    }
+                    else if (c->tipoCampo == 'T')
+                    {
+                        char norm1[11], norm2[11];
+                        if (parseDate(c->valorCampo, norm1) && parseDate(valorCampo, norm2) && strcmp(norm1, norm2) == 0)
                         {
                             return ERRO_CHAVE_PRIMARIA;
                         }
@@ -569,8 +589,10 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             insere_indice(raiz2, auxC->valorCampo, nomeAtrib2, offset);
         }
 
+        int isNull = 0;
         if (auxC->valorCampo == COLUNA_NULL)
         {
+            isNull = 1;
             bufferTuple[offsetNull++] = 1;
             auxC->valorCampo = (char *)uffslloc(2);
 
@@ -666,6 +688,22 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             memcpy(bufferTuple + offsetBuffer, &valorChar, sizeof(char));
             offsetBuffer += sizeof(valorChar);
         }
+        else if (auxT[t].tipo == 'T')
+        { // Grava um dado do tipo date.
+            char valorData[11];
+            memset(valorData, 0, sizeof(valorData));
+            if (!isNull)
+            {
+                if (!parseDate(auxC->valorCampo, valorData))
+                {
+                    printf("ERROR: column \"%s\" expects valid date (YYYY-MM-DD or DD/MM/YYYY).\n", auxC->nomeCampo);
+                    erro = ERRO_NO_TIPO_DATE;
+                    goto fim;
+                }
+            }
+            memcpy(bufferTuple + offsetBuffer, valorData, auxT[t].tam);
+            offsetBuffer += auxT[t].tam;
+        }
     }
     erro = SUCCESS;
     pagina->nrec++;
@@ -738,6 +776,19 @@ void insert(rc_insert *s_insert)
                         printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", esquema->nome, esquema->tam, (int)strlen(valor));
                         flag = 1;
                     }
+                    else if (esquema->tipo == 'T' && valor != NULL && valor != COLUNA_NULL)
+                    {
+                        char *normalizedDate = (char *)uffslloc(11);
+                        if (!parseDate(valor, normalizedDate))
+                        {
+                            printf("ERROR: invalid date for column \"%s\" (expected YYYY-MM-DD or DD/MM/YYYY, received: '%s').\n", esquema->nome, valor);
+                            flag = 1;
+                        }
+                        else
+                        {
+                            colunas = insereValor(tabela, colunas, esquema->nome, normalizedDate);
+                        }
+                    }
                     else
                     {
                         colunas = insereValor(tabela, colunas, esquema->nome, valor);
@@ -773,6 +824,11 @@ void insert(rc_insert *s_insert)
                     s_insert->type[i] = 'D';
                 }
 
+                if (s_insert->type[i] == 'S' && tabela->esquema[i].tipo == 'T')
+                {
+                    s_insert->type[i] = 'T';
+                }
+
                 if (s_insert->type[i] == tabela->esquema[i].tipo)
                 {
                     if (tabela->esquema[i].tipo == 'I' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && integerValueOutOfRange(s_insert->values[i]))
@@ -784,6 +840,19 @@ void insert(rc_insert *s_insert)
                     {
                         printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", tabela->esquema[i].nome, tabela->esquema[i].tam, (int)strlen(s_insert->values[i]));
                         flag = 1;
+                    }
+                    else if (tabela->esquema[i].tipo == 'T' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL)
+                    {
+                        char *normalizedDate = (char *)uffslloc(11);
+                        if (!parseDate(s_insert->values[i], normalizedDate))
+                        {
+                            printf("ERROR: invalid date for column \"%s\" (expected YYYY-MM-DD or DD/MM/YYYY, received: '%s').\n", tabela->esquema[i].nome, s_insert->values[i]);
+                            flag = 1;
+                        }
+                        else
+                        {
+                            colunas = insereValor(tabela, colunas, tabela->esquema[i].nome, normalizedDate);
+                        }
                     }
                     else
                     {
@@ -871,7 +940,7 @@ inf_where *novoTokenWhere(char *str, int id)
 
 inf_where *novoResWhere(void *tk, int id)
 {
-    if (id == STRING || id == ABRE_PARENT || id == FECHA_PARENT)
+    if (id == STRING || id == DATE_VAL || id == ABRE_PARENT || id == FECHA_PARENT)
         return novoTokenWhere((char *)tk, id);
     inf_where *novo = uffslloc(sizeof(inf_where));
     novo->id = id;
@@ -973,6 +1042,10 @@ void printConsulta(Lista *proj, Lista *result)
                 double *n = (double *)(ij->token);
                 printf(" %-10f ", *n);
             }
+            else if (ij->id == 'T')
+            {
+                printf(" %-10s ", (char *)ij->token);
+            }
             if (j->prox)
                 printf("|");
         }
@@ -1020,6 +1093,12 @@ void adcResultado(Lista *resultado, tupla *tuple, int *indiceProj, int qtdColuna
             double *n = uffslloc(sizeof(double));
             *n = *(double *)(c->valorCampo);
             nw->token = (void *)n;
+        }
+        else if (c->tipoCampo == 'T')
+        {
+            char *str = uffslloc(sizeof(char) * (strlen(c->valorCampo) + 1));
+            strcpy(str, c->valorCampo);
+            nw->token = (void *)str;
         }
         listNw[i] = nw;
     }
@@ -1247,6 +1326,16 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
             return 0;
         }
 
+        if (expectedType == 'T')
+        {
+            char normalizedDate[11];
+            if (!parseDate(newValue, normalizedDate))
+            {
+                printf("ERROR: column \"%s\" expects valid date (YYYY-MM-DD or DD/MM/YYYY).\n", columnName);
+                return 0;
+            }
+        }
+
         colNode = colNode->prox;
         valNode = valNode->prox;
     }
@@ -1317,12 +1406,21 @@ void op_update(Lista *toUpdateTuples, inf_query *query)
                         void *end_data = pagina->data + t->offset + 1 + offsetVal + t->ncols;
                         memcpy(end_data, &v, tamanho);
                     }
+                    else if (col.tipoCampo == 'T')
+                    {
+                        char normalizedDate[11];
+                        memset(normalizedDate, 0, sizeof(normalizedDate));
+                        parseDate(newValue, normalizedDate);
+                        void *end_data = pagina->data + t->offset + 1 + offsetVal + t->ncols;
+                        memcpy(end_data, normalizedDate, tamanho);
+                    }
                     else
                     {
 
                         void *end_data = pagina->data + t->offset + 1 + offsetVal + t->ncols;
                         memcpy(end_data, newValue, tamanho);
                     }
+                    pagina->data[t->offset + 1 + i] = 0;
                 }
                 valNode = valNode->prox;
             }
@@ -1399,11 +1497,12 @@ Lista *handleTableOperation(inf_query *query, char tipo)
             if (query->tok)
             {
                 Lista *l = resArit(query->tok, currentTuple);
-                if (l)
+                if (!l)
                 {
-                    Lista *l2 = relacoes(l);
-                    satisfies = logPosfixa(l2);
+                    return NULL;
                 }
+                Lista *l2 = relacoes(l);
+                satisfies = logPosfixa(l2);
             }
             else
                 satisfies = 1;
@@ -1722,6 +1821,8 @@ void createTable(rc_insert *t)
             size = sizeof(double);
         else if (t->type[i] == 'C')
             size = sizeof(char);
+        else if (t->type[i] == 'T')
+            size = 11;
 
         tupleSize += size; // valor do size
         if (tupleSize > BLOCK_SIZE)

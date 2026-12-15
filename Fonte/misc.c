@@ -112,6 +112,16 @@ int drawline(tp_pagina *pagina, tp_table *s, struct fs_objects objeto, int p, in
             cria_campo((bit_pos - 1), 0, (char *)' ', 29);
             break;
 
+        case 'T':
+            x = 0;
+            while (x < s[count].tam && pagina->data[pos_aux] != '\0')
+            {
+                printf("%c", pagina->data[pos_aux++]);
+                x++;
+            }
+            cria_campo((TAMANHO_NOME_CAMPO - x), 0, (char *)' ', (30 - x));
+            break;
+
         default:
             return ERRO_IMPRESSAO;
             break;
@@ -169,7 +179,7 @@ void help()
     printf("\nDROP DATABASE NOME;\t\t\t\t- Exclui um banco de dados\n");
     printf("\nCREATE TABLE NOME (\t\t\t\t- O comando CREATE TABLE define uma nova tabela com as seguintes características:\n");
     printf("\tcolumn1 type [attribute][,\t\t  1. Um tipo de dado especificado por 'type', que pode ser um dos seguintes valores:\n");
-    printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char}.\n");
+    printf("\t...][,\t\t\t\t\t     {int, integer, double, varchar(SIZE), char, date}.\n");
     printf("\tcolumnN type [attribute]]\t\t  2. Um ou mais atributos opcionais, representados por 'attribute', que podem incluir:\n");
     printf(");\t\t\t\t\t\t     • PRIMARY KEY: Define a coluna como chave primária (PK)\n");
     printf("\t\t\t\t\t\t     • REFERENCES NOME(COLUMN) ou FOREIGN KEY (COLUMN) REFERENCES NOME(COLUMN):\n");
@@ -343,4 +353,133 @@ double convertD(char u[])
 void clear()
 {
     system("clear");
+}
+
+static int isLeapYear(int year)
+{
+    return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+}
+
+static int isValidDate(int year, int month, int day)
+{
+    if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1)
+        return 0;
+
+    static const int daysInMonth[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    int maxDay = daysInMonth[month - 1];
+    if (month == 2 && isLeapYear(year))
+        maxDay = 29;
+
+    return day <= maxDay;
+}
+
+static int parseDigitsSegment(const char *start, int len)
+{
+    int value = 0;
+    for (int i = 0; i < len; i++)
+    {
+        if (!isdigit((unsigned char)start[i]))
+            return -1;
+        value = value * 10 + (start[i] - '0');
+    }
+    return value;
+}
+
+int parseDate(const char *str, char *outNormalized)
+{
+    if (!str || !outNormalized)
+        return 0;
+
+    const char *p = str;
+    char sep = '\0';
+    const char *segStarts[3];
+    int segLens[3];
+    int segIdx = 0;
+
+    segStarts[0] = p;
+    while (*p != '\0')
+    {
+        if (*p == '-' || *p == '/')
+        {
+            if (segIdx == 0)
+                sep = *p;
+            else if (*p != sep)
+                return 0;
+
+            segLens[segIdx] = (int)(p - segStarts[segIdx]);
+            if (segLens[segIdx] == 0)
+                return 0;
+
+            segIdx++;
+            if (segIdx > 2)
+                return 0;
+            segStarts[segIdx] = p + 1;
+        }
+        else if (!isdigit((unsigned char)*p))
+        {
+            return 0;
+        }
+        p++;
+    }
+
+    if (segIdx != 2)
+        return 0;
+
+    segLens[2] = (int)(p - segStarts[2]);
+    if (segLens[2] == 0)
+        return 0;
+
+    int year = 0, month = 0, day = 0;
+    if (segLens[0] == 4 && (segLens[1] == 1 || segLens[1] == 2) && (segLens[2] == 1 || segLens[2] == 2))
+    {
+        // YYYY-MM-DD ou YYYY/MM/DD
+        year = parseDigitsSegment(segStarts[0], segLens[0]);
+        month = parseDigitsSegment(segStarts[1], segLens[1]);
+        day = parseDigitsSegment(segStarts[2], segLens[2]);
+    }
+    else if ((segLens[0] == 1 || segLens[0] == 2) && (segLens[1] == 1 || segLens[1] == 2) && segLens[2] == 4)
+    {
+        // DD/MM/YYYY ou DD-MM-YYYY
+        day = parseDigitsSegment(segStarts[0], segLens[0]);
+        month = parseDigitsSegment(segStarts[1], segLens[1]);
+        year = parseDigitsSegment(segStarts[2], segLens[2]);
+    }
+    else
+    {
+        return 0;
+    }
+
+    if (!isValidDate(year, month, day))
+        return 0;
+
+    snprintf(outNormalized, 11, "%04d-%02d-%02d", year, month, day);
+    return 1;
+}
+
+int parseDateQuoted(const char *str, char *outNormalized)
+{
+    if (!str)
+        return 0;
+
+    size_t len = strlen(str);
+    if (len < 2 || str[0] != '\'' || str[len - 1] != '\'')
+        return 0;
+
+    size_t innerLen = len - 2;
+    if (innerLen == 0 || innerLen >= 32)
+        return 0;
+
+    char buf[32];
+    memcpy(buf, str + 1, innerLen);
+    buf[innerLen] = '\0';
+    return parseDate(buf, outNormalized);
+}
+
+int parseDateFlex(const char *str, char *outNormalized)
+{
+    if (!str)
+        return 0;
+    if (str[0] == '\'')
+        return parseDateQuoted(str, outNormalized);
+    return parseDate(str, outNormalized);
 }

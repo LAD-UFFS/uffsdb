@@ -10,6 +10,7 @@
 #include "types.h"
 #include "Utility.h"
 #include "sqlcommands.h"
+#include "misc.h"
 
 int operador(int id){
   return (id == SINAL) || (id == ARITIMETICO);
@@ -42,28 +43,63 @@ char buscaTipoObjecto(inf_where *iw,tupla *tuple){
   char tipo = iw->id;
   if(iw->id == OBJETO){
     char c = buscaColuna(tuple,(char *)iw->token)->tipoCampo;
-    tipo = (c == 'S' || c == 'C') ? STRING : VALUE_NUMBER;
+    if(c == 'S' || c == 'C') tipo = STRING;
+    else if(c == 'T') tipo = DATE_VAL;
+    else tipo = VALUE_NUMBER;
   }
   return tipo;
 }
 
 char validaExp(Lista *l,tupla *tuple){
-    for(Nodo *i = l->prim; i; i = i->prox){
-        inf_where *iw = (inf_where *)(i->inf);
-        char tipo1 = buscaTipoObjecto(iw, tuple);
-        if(tipo1 != STRING && tipo1 != VALUE_NUMBER) continue;
-        for(Nodo *j = i->prox; j; j = j->prox){
-            char tipo2 = buscaTipoObjecto((inf_where *)(j->inf),tuple);
-            if(tipo2 == LOGICO) break;
-            if((tipo2 == STRING && tipo1 == VALUE_NUMBER) || (tipo2 == VALUE_NUMBER && tipo1 == STRING) ) return 0;
+    char dateBuf[11];
+    for(Nodo *segStart = l->prim; segStart; ){
+        int hasDate = 0;
+        int hasArith = 0;
+        Nodo *segEnd = segStart;
+        while(segEnd && ((inf_where *)(segEnd->inf))->id != LOGICO){
+            inf_where *iw = (inf_where *)(segEnd->inf);
+            char tipo = buscaTipoObjecto(iw, tuple);
+            if(tipo == DATE_VAL) hasDate = 1;
+            if(iw->id == SINAL || iw->id == ARITIMETICO) hasArith = 1;
+            segEnd = segEnd->prox;
         }
+        if(hasDate && hasArith) return -1;
+
+        for(Nodo *i = segStart; i != segEnd; i = i->prox){
+            inf_where *iw = (inf_where *)(i->inf);
+            char tipo1 = buscaTipoObjecto(iw, tuple);
+            if(tipo1 != STRING && tipo1 != VALUE_NUMBER && tipo1 != DATE_VAL) continue;
+
+            if(hasDate && iw->id == STRING && !parseDateQuoted((char *)iw->token, dateBuf)){
+                return -1;
+            }
+
+            for(Nodo *j = i->prox; j != segEnd; j = j->prox){
+                inf_where *jw = (inf_where *)(j->inf);
+                char tipo2 = buscaTipoObjecto(jw, tuple);
+                if(tipo2 != STRING && tipo2 != VALUE_NUMBER && tipo2 != DATE_VAL) continue;
+
+                if((tipo1 == STRING && tipo2 == VALUE_NUMBER) || (tipo1 == VALUE_NUMBER && tipo2 == STRING))
+                    return 0;
+                if((tipo1 == DATE_VAL && tipo2 == VALUE_NUMBER) || (tipo1 == VALUE_NUMBER && tipo2 == DATE_VAL))
+                    return 0;
+                if((tipo1 == DATE_VAL && iw->id == OBJETO && jw->id == OBJETO && tipo2 == STRING) ||
+                   (tipo2 == DATE_VAL && jw->id == OBJETO && iw->id == OBJETO && tipo1 == STRING))
+                    return 0;
+            }
+        }
+        segStart = segEnd ? segEnd->prox : NULL;
     }
     return 1;
 }
 
 Lista *resArit(Lista *l,tupla *tuple){
-    if(!validaExp(l, tuple)){
-        printf("Operação entre tipos diferentes inválida.\n");
+    char expStatus = validaExp(l, tuple);
+    if(expStatus != 1){
+        if(expStatus == -1)
+            printf("ERROR: invalid date value or operation in WHERE clause.\n");
+        else
+            printf("Operação entre tipos diferentes inválida.\n");
         return NULL;
     }
     Lista *op = novaLista(NULL), *novaExp = novaLista(NULL);
@@ -88,7 +124,7 @@ void aritPosfixa(Lista *l,tupla *tuple,Lista *novaExp){
     Lista *pos = novaLista(NULL);
     for(Nodo *i = l->prim; i; i = i->prox){
         inf_where *iw = (inf_where *)(i->inf);
-        if(iw->id == STRING || iw->id == OBJETO || iw->id == VALUE_NUMBER ) adcNodo(pos,pos->ult,(void *)novoTokenWhere(iw->token,iw->id));
+        if(iw->id == STRING || iw->id == OBJETO || iw->id == VALUE_NUMBER || iw->id == DATE_VAL) adcNodo(pos,pos->ult,(void *)novoTokenWhere(iw->token,iw->id));
         else if(iw->id == ABRE_PARENT){
             push(p,i->inf);
             adcNodo(novaExp,novaExp->ult,(void *)novoTokenWhere(iw->token,iw->id));
@@ -172,6 +208,7 @@ void substitui(Lista *l,tupla *tuple){
       iw->token = converter(c->tipoCampo,c->valorCampo);
       if(iw->token == COLUNA_NULL) iw->id = NULLA;
       else if(c->tipoCampo == 'S' || c->tipoCampo == 'C') iw->id = STRING;
+      else if(c->tipoCampo == 'T') iw->id = DATE_VAL;
       else if(c->tipoCampo == 'I' || c->tipoCampo == 'D') iw->id = VALUE_NUMBER;
     }
     else if(iw->id == VALUE_NUMBER){//todo inteiro vai pra double.
@@ -197,6 +234,11 @@ void *converter(char tipo,char* valor){
         strcat(str,"'");
         strcat(str,valor);
         strcat(str,"'");
+        return (void *)str;
+    }
+    if(tipo == 'T'){
+        char *str = uffslloc(sizeof(char)*(strlen(valor)+1));
+        strcpy(str, valor);
         return (void *)str;
     }
 
@@ -225,12 +267,24 @@ Lista *relacoes(Lista *l){
                 rmvNodoPtr(r,r->ult);
             }
         }
-        else if((iw->id == VALUE_NUMBER || iw->id == STRING || iw->id == NULLA) && p->tam == 2){
+        else if((iw->id == VALUE_NUMBER || iw->id == STRING || iw->id == DATE_VAL || iw->id == NULLA) && p->tam == 2){
             inf_where *oper = pop(p);
             inf_where *op = pop(p);
             char val = 0;
             char *oper2 = (char *)(oper->token);
             if (op->id == NULLA || iw->id == NULLA)  val = 0;
+            else if(op->id == DATE_VAL || iw->id == DATE_VAL){
+                char d1[11], d2[11];
+                if(parseDateFlex((char *)(op->token), d1) && parseDateFlex((char *)(iw->token), d2)){
+                    int cmp = strcmp(d1, d2);
+                    if(!strcmp(oper2,">")) val = (cmp > 0);
+                    else if(!strcmp(oper2,">=")) val = (cmp >= 0);
+                    else if(!strcmp(oper2,"<")) val = (cmp < 0);
+                    else if(!strcmp(oper2,"<=")) val = (cmp <= 0);
+                    else if(!strcmp(oper2,"=")) val = (cmp == 0);
+                    else if(!strcmp(oper2,"!=")) val = (cmp != 0);
+                }
+            }
             else if(!strcmp(oper2,">")){
                 if(op->id == STRING)
                 val = strcmp((char *)(op->token), (char *)(iw->token)) > 0;

@@ -40,3 +40,11 @@ void printHistory();
 * limpa o histórico de comandos
 */
 void deleteHistory();
+
+/*
+* Valida e normaliza uma string de data (YYYY-MM-DD ou DD/MM/YYYY) para "YYYY-MM-DD".
+* Retorna 1 se válida, 0 caso contrário.
+*/
+int parseDate(const char *str, char *outNormalized);
+int parseDateQuoted(const char *str, char *outNormalized);
+int parseDateFlex(const char *str, char *outNormalized);
