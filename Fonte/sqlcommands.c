@@ -74,13 +74,14 @@ int typesCompatible(char tableType, char insertType)
     switch (tableType)
     {
     case TYPE_INTEGER:
+        return (insertType == TYPE_INTEGER);
     case TYPE_DOUBLE:
         return (insertType == TYPE_INTEGER || insertType == TYPE_DOUBLE);
     case TYPE_CHAR:
     case TYPE_STRING:
         return (insertType == TYPE_CHAR || insertType == TYPE_STRING);
     case TYPE_DATE:
-        return (insertType == TYPE_DATE || insertType == TYPE_STRING);
+        return (insertType == TYPE_STRING || insertType == TYPE_DATE);
     default:
         printf("ERROR: table type unknown");
         return 0;
