@@ -42,15 +42,17 @@ int yywrap() {
     char *strval;
 }
 
-%token  INSERT      INTO        VALUES      SELECT      FROM
-        CREATE      TABLE       INTEGER     VARCHAR     DOUBLE
-        CHAR        PRIMARY     KEY         REFERENCES  DATABASE
-        DROP        OBJECT      NUMBER      VALUE       QUIT
-        LIST_TABLES LIST_TABLE  CONNECT     HELP        LIST_DBASES
-        CLEAR       CONTR       WHERE       OPERADOR    RELACIONAL
-        LOGICO      ASTERISCO   SINAL       FECHA_P     ABRE_P
-        STRING      INDEX       ON          IMPLEMENT   HISTORY 
-        DELETE      DELETE_HISTORY  UPDATE  SET         FOREIGN;
+%token        
+        TABLE       DATABASE        OBJECT      INDEX 
+        CREATE      SELECT          INSERT      UPDATE      DELETE      DROP      
+        FROM        WHERE           INTO        VALUES      ON          SET                
+        INTEGER     DOUBLE          NUMBER      CHAR        VARCHAR     STRING      VALUE       DATE        
+        KEY         PRIMARY         FOREIGN     REFERENCES                                            
+        CONNECT     CLEAR           CONTR       IMPLEMENT   HELP        QUIT
+        HISTORY     DELETE_HISTORY
+        LIST_TABLES LIST_TABLE      LIST_DBASES
+        OPERADOR    RELACIONAL      LOGICO      ASTERISCO   SINAL       FECHA_P     ABRE_P;
+
 %%
 start: insert | select | delete | update | create_table | create_database | drop_table | drop_database
      | table_attr | list_tables | connection | exit_program | semicolon {GLOBAL_PARSER.consoleFlag = 1; return 0;}
@@ -177,6 +179,7 @@ type: INTEGER {setColumnTypeCreate('I');}
     | VARCHAR {setColumnTypeCreate('S');} parentesis_open NUMBER {setColumnSizeCreate(yylval.strval);} parentesis_close
     | DOUBLE {setColumnTypeCreate('D');};
     | CHAR {setColumnTypeCreate('C');};
+    | DATE {setColumnTypeCreate('T');}
 
 column_create: OBJECT {setColumnCreate(yytext);};
 

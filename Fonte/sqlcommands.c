@@ -16,7 +16,6 @@
 #include "Expressao.h"
 #include "bufferManager.h"
 
-
 /*
 Verifica integer overflow em campos INT
 É usada em Insert() pra ativar a flag que barra a inserção no banco
@@ -42,6 +41,7 @@ tp_table *abreTabela(char *nomeTabela, struct fs_objects *objeto, tp_table **tab
 
     return *tabela;
 }
+
 // Se foram especificadas colunas no *s_insert, verifica se elas existem no esquema.
 int allColumnsExists(rc_insert *s_insert, table *tabela)
 {
@@ -63,12 +63,31 @@ int allColumnsExists(rc_insert *s_insert, table *tabela)
 
     return 1;
 }
-////
-int typesCompatible(char table_type, char insert_type)
+
+/* ----------------------------------------------------------------------------------------------
+    Objetivo:   Verifica se o tipo de um valor inserido é compatível com o tipo da coluna.
+    Parametros: char tableType, char insertType.
+    Retorno:    INT(1 - É compatível, 0 - Não é compatível).
+   ---------------------------------------------------------------------------------------------*/
+int typesCompatible(char tableType, char insertType)
 {
-    return (table_type == 'D' && insert_type == 'I') || (table_type == 'D' && insert_type == 'D') || (table_type == 'I' && insert_type == 'I') || (table_type == 'S' && insert_type == 'S') || (table_type == 'S' && insert_type == 'C') || (table_type == 'C' && insert_type == 'C') || (table_type == 'C' && insert_type == 'S');
+    switch (tableType)
+    {
+    case TYPE_INTEGER:
+        return (insertType == TYPE_INTEGER);
+    case TYPE_DOUBLE:
+        return (insertType == TYPE_INTEGER || insertType == TYPE_DOUBLE);
+    case TYPE_CHAR:
+    case TYPE_STRING:
+        return (insertType == TYPE_CHAR || insertType == TYPE_STRING);
+    case TYPE_DATE:
+        return (insertType == TYPE_STRING || insertType == TYPE_DATE);
+    default:
+        printf("ERROR: table type unknown");
+        return 0;
+    }
 }
-////
+
 // Busca o tipo do valor na inserção *s_insert do valor que irá para *columnName
 // Se não existe em *s_insert, assume o tipo do esquema já que não receberá nada.
 char getInsertedType(rc_insert *s_insert, char *columnName, table *tabela)
@@ -166,11 +185,11 @@ char *getInsertedValue(rc_insert *s_insert, char *columnName, table *tabela)
     char tipo = retornaTamanhoTipoDoCampo(columnName, tabela);
     char *noValue = (char *)uffslloc(50);
 
-    if (tipo == 'I')
+    if (tipo == TYPE_INTEGER)
     {
         verifyFK(tabela->nome, columnName) ? sprintf(noValue, "%d", maxPK + 1) : sprintf(noValue, "0");
     }
-    else if (tipo == 'D')
+    else if (tipo == TYPE_DOUBLE)
     {
         sprintf(noValue, "0.0");
     }
@@ -189,7 +208,6 @@ char *getInsertedValue(rc_insert *s_insert, char *columnName, table *tabela)
                 SUCCESS,
                 ERRO_DE_PARAMETRO,
    ---------------------------------------------------------------------------------------------*/
-
 int iniciaAtributos(struct fs_objects *objeto, tp_table **tabela, char *nomeT)
 {
     *objeto = leObjeto(nomeT);
@@ -198,9 +216,7 @@ int iniciaAtributos(struct fs_objects *objeto, tp_table **tabela, char *nomeT)
         return ERRO_DE_PARAMETRO;
     return SUCCESS;
 }
-////
 
-////////
 /* ----------------------------------------------------------------------------------------------
     Objetivo:   Gera as verificações em relação a chave FK.
     Parametros: Nome da Tabela, Coluna C, Nome do Campo, Valor do Campo, Tabela Apontada e Atributo Apontado.
@@ -209,7 +225,6 @@ int iniciaAtributos(struct fs_objects *objeto, tp_table **tabela, char *nomeT)
                 ERRO_DE_PARAMETRO,
                 ERRO_CHAVE_ESTRANGEIRA
    ---------------------------------------------------------------------------------------------*/
-
 int verificaChaveFK(char *nomeTabela, column *c, char *nomeCampo, char *valorCampo, char *tabelaApt, char *attApt)
 {
     int page;
@@ -217,7 +232,7 @@ int verificaChaveFK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
     char dat[5] = ".dat";
     struct fs_objects objeto;
     tp_table *tabela;
-    PageResult *pagina = NULL;
+    PageResult *bufferPage = NULL;
 
     strcpylower(str, tabelaApt);
     strcat(str, dat); // Concatena e junta o nome com .dat
@@ -229,64 +244,68 @@ int verificaChaveFK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
 
     for (page = 0; page < PAGES; page++)
     {
-        pagina = getPage(tabela, objeto, page);
-        if (!pagina)
+        bufferPage = getPage(tabela, objeto, page);
+        if (!bufferPage)
             break;
         /*
          * Pq ele percorre todas as tuplas para verificar ??????
          * o campo vai mudar de nome no select ??? ?
          * alguém deveria arrumar isso...
          */
-        for (int j = 0; j < pagina->nrec; j++)
+        for (int j = 0; j < bufferPage->nrec; j++)
         {
             for (int i = 0; i < objeto.qtdCampos; i++)
-                if (pagina)
-                { // Não necessita verificar se pagina[j].column[i].nomeCampo é NULL, pois se pagina foi alocada o nomeCampo não será NULL.
-                    column *c = &pagina->tuplas[j].column[i];
-                    if (objcmp(c->nomeCampo, attApt) == 0)
-                    {
+            {
+                column *c = &bufferPage->tuplas[j].column[i];
+                char *currentColumnField = c->valorCampo;
 
-                        if (c->tipoCampo == 'S')
-                        {
-                            if (objcmp(c->valorCampo, valorCampo) == 0)
-                            {
-                                return SUCCESS;
-                            }
-                        }
-                        else if (c->tipoCampo == 'I')
-                        {
-                            int *n = (int *)&c->valorCampo[0];
-                            if (*n == atoi(valorCampo))
-                            {
-                                return SUCCESS;
-                            }
-                        }
-                        else if (c->tipoCampo == 'D')
-                        {
-                            double *nn = (double *)&c->valorCampo[0];
+                int ColumnNameDontMatch = (objcmp(c->nomeCampo, attApt) != 0);
 
-                            if (*nn == atof(valorCampo))
-                            {
-                                return SUCCESS;
-                            }
-                        }
-                        else if (c->tipoCampo == 'C')
-                        {
-                            if (c->valorCampo == valorCampo)
-                            {
-                                return SUCCESS;
-                            }
-                        }
-                        else
-                        {
-                            return ERRO_CHAVE_ESTRANGEIRA;
-                        }
-                    }
+                // Não necessita verificar se bufferPage[j].column[i].nomeCampo é NULL, pois se pagina foi alocada o nomeCampo não será NULL.
+                if (ColumnNameDontMatch)
+                    continue;
+
+                switch (c->tipoCampo)
+                {
+                case TYPE_DATE:
+                case TYPE_STRING:
+                    if (objcmp(currentColumnField, valorCampo) == 0)
+                        return SUCCESS;
+
+                    break;
+                case TYPE_INTEGER:
+                {
+                    int *n = (int *)&currentColumnField[0];
+
+                    if (*n == atoi(valorCampo))
+                        return SUCCESS;
+
+                    break;
                 }
+                case TYPE_DOUBLE:
+                {
+                    double *nn = (double *)&currentColumnField[0];
+
+                    if (*nn == atof(valorCampo))
+                        return SUCCESS;
+
+                    break;
+                }
+                case TYPE_CHAR:
+                    if (currentColumnField == valorCampo)
+                        return SUCCESS;
+
+                    break;
+                default:
+                    return ERRO_CHAVE_ESTRANGEIRA;
+                    break;
+                }
+            }
         }
     }
     return ERRO_CHAVE_ESTRANGEIRA;
 }
+
 /* ----------------------------------------------------------------------------------------------
     Objetivo:   Gera as verificações em relação a chave PK.
     Parametros: Nome da Tabela, Coluna C, Nome do Campo, Valor do Campo
@@ -368,7 +387,6 @@ int verificaChavePK(char *nomeTabela, column *c, char *nomeCampo, char *valorCam
     return SUCCESS;
 }
 
-/////
 int finalizaInsert(char *nome, column *c, int tamTupla)
 {
     column *auxC, *temp;
@@ -535,6 +553,9 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
 
     for (auxC = c, t = 0; auxC != NULL; auxC = auxC->next, t++)
     {
+        char tableType = auxT[t].tipo;
+        int fieldSize = auxT[t].tam;
+
         if (t >= dicio.qtdCampos)
             t = 0;
 
@@ -582,31 +603,11 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             bufferTuple[offsetNull++] = 0;
         }
 
-        if (auxT[t].tipo == 'S')
-        { // Grava um dado do tipo string.
-            if (sizeof(auxC->valorCampo) > auxT[t].tam && sizeof(auxC->valorCampo) != 8)
-            {
-                printf("ERROR: invalid string length.\n");
-                erro = ERRO_NO_TAMANHO_STRING;
-                goto fim;
-            }
-
-            if (objcmp(auxC->nomeCampo, auxT[t].nome) != 0)
-            {
-                printf("ERROR: column name \"%s\" is not valid.\n", auxC->nomeCampo);
-                erro = ERRO_NOME_CAMPO;
-                goto fim;
-            }
-
-            char valorCampo[auxT[t].tam + 1];
-            strncpy(valorCampo, auxC->valorCampo, auxT[t].tam);
-            // strcat(valorCampo, "\0");
-            valorCampo[auxT[t].tam] = 0;
-            memcpy(bufferTuple + offsetBuffer, valorCampo, auxT[t].tam);
-            offsetBuffer += auxT[t].tam;
-        }
-        else if (auxT[t].tipo == 'I')
-        { // Grava um dado do tipo inteiro.
+        switch (tableType)
+        {
+        case TYPE_INTEGER:
+        {
+            // Grava um dado do tipo inteiro.
             i = 0;
             while (i < strlen(auxC->valorCampo))
             {
@@ -623,9 +624,12 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             memcpy(bufferTuple + offsetBuffer, &valorInteiro, sizeof(valorInteiro));
             offsetBuffer += sizeof(valorInteiro);
             DEBUG_PRINT("INSERT - Integer value written in file: %d", valorInteiro);
+
+            break;
         }
-        else if (auxT[t].tipo == 'D')
-        { // Grava um dado do tipo double.
+        case TYPE_DOUBLE:
+        {
+            // Grava um dado do tipo double.
             x = 0;
             while (x < strlen(auxC->valorCampo))
             {
@@ -652,9 +656,12 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
 
             memcpy(bufferTuple + offsetBuffer, &valorDouble, sizeof(double));
             offsetBuffer += sizeof(valorDouble);
+
+            break;
         }
-        else if (auxT[t].tipo == 'C')
-        { // Grava um dado do tipo char.
+        case TYPE_CHAR:
+        {
+            // Grava um dado do tipo char.
 
             if (strlen(auxC->valorCampo) > (sizeof(char)))
             {
@@ -665,8 +672,61 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
             char valorChar = auxC->valorCampo[0];
             memcpy(bufferTuple + offsetBuffer, &valorChar, sizeof(char));
             offsetBuffer += sizeof(valorChar);
+
+            break;
+        }
+        case TYPE_STRING:
+        {
+            if (sizeof(auxC->valorCampo) > auxT[t].tam && sizeof(auxC->valorCampo) != 8)
+            {
+                printf("ERROR: invalid string length.\n");
+                erro = ERRO_NO_TAMANHO_STRING;
+                goto fim;
+            }
+
+            if (objcmp(auxC->nomeCampo, auxT[t].nome) != 0)
+            {
+                printf("ERROR: column name \"%s\" is not valid.\n", auxC->nomeCampo);
+                erro = ERRO_NOME_CAMPO;
+                goto fim;
+            }
+
+            char valorCampo[auxT[t].tam + 1];
+            strncpy(valorCampo, auxC->valorCampo, auxT[t].tam);
+            // strcat(valorCampo, "\0");
+            valorCampo[auxT[t].tam] = 0;
+            memcpy(bufferTuple + offsetBuffer, valorCampo, auxT[t].tam);
+            offsetBuffer += auxT[t].tam;
+
+            break;
+        }
+        case TYPE_DATE:
+        {
+            char value[TAMANHO_DATE];
+
+            strncpy(value, auxC->valorCampo, fieldSize);
+            value[TAMANHO_DATE - 1] = '\0';
+
+            if (!isValidDate(value))
+            {
+                erro = ERRO_NO_TIPO_DATE;
+                goto fim;
+            }
+
+            memcpy(bufferTuple + offsetBuffer, value, fieldSize);
+            offsetBuffer += fieldSize;
+
+            break;
+        }
+        default:
+            printf("ERROR: table type '%c' not compatible", tableType);
+            erro = ERRO_TIPO_NAO_COMPATIVEL;
+            goto fim;
+
+            break;
         }
     }
+
     erro = SUCCESS;
     pagina->nrec++;
     memcpy(pagina->data + pagina->position, bufferTuple, tamTupla);
@@ -685,7 +745,7 @@ int finalizaInsert(char *nome, column *c, int tamTupla)
     printf("id=%u\n", buffer->id);
     printf("nrec=%u\n", buffer->nrec);
     printf("position=%u\n", buffer->position);*/
-    
+
     print_tabela_bloco(pagina, auxT, objeto, pagina->id); // para teste
 
 fim: // label para liberar a memória utilizada e fechar o arquivo de dados
@@ -699,13 +759,13 @@ fim: // label para liberar a memória utilizada e fechar o arquivo de dados
 void insert(rc_insert *s_insert)
 {
     int i;
-    table *tabela = (table *)uffslloc(sizeof(table));
-    tabela->esquema = NULL;
-    memset(tabela, 0, sizeof(table));
-    column *colunas = NULL;
-    tp_table *esquema = NULL;
-    struct fs_objects objeto;
-    memset(&objeto, 0, sizeof(struct fs_objects));
+    table *tableStruct = (table *)uffslloc(sizeof(table));
+    tableStruct->esquema = NULL;
+    memset(tableStruct, 0, sizeof(table));
+    column *columns = NULL;
+    tp_table *schema = NULL;
+    struct fs_objects object;
+    memset(&object, 0, sizeof(struct fs_objects));
     char flag = 0;
 
     if (!verificaNomeTabela(s_insert->objName))
@@ -714,105 +774,138 @@ void insert(rc_insert *s_insert)
         return;
     }
 
-    abreTabela(s_insert->objName, &objeto, &tabela->esquema); // retorna o esquema para a insere valor
-    strcpylower(tabela->nome, s_insert->objName);
+    abreTabela(s_insert->objName, &object, &tableStruct->esquema); // retorna o esquema para a insere valor
+    strcpylower(tableStruct->nome, s_insert->objName);
 
-    DEBUG_PRINT("INSERT - TableName <--------- %s", tabela->nome);
+    DEBUG_PRINT("INSERT - TableName <--------- %s", tableStruct->nome);
 
     if (s_insert->columnName != NULL)
     {
-        if (allColumnsExists(s_insert, tabela))
-        {
-            for (esquema = tabela->esquema; esquema != NULL; esquema = esquema->next)
-            {
-                if (typesCompatible(esquema->tipo, getInsertedType(s_insert, esquema->nome, tabela)))
-                {
-                    char *valor = getInsertedValue(s_insert, esquema->nome, tabela);
-                    if (esquema->tipo == 'I' && valor != NULL && valor != COLUNA_NULL && integerValueOutOfRange(valor))
-                    {
-                        printf("ERROR: integer value out of range for column \"%s\" (expected: %d to %d).\n", esquema->nome, INT32_MIN, INT32_MAX);
-                        flag = 1;
-                    }
-                    else if (esquema->tipo == 'S' && valor != NULL && valor != COLUNA_NULL && (int)strlen(valor) > esquema->tam)
-                    {
-                        printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", esquema->nome, esquema->tam, (int)strlen(valor));
-                        flag = 1;
-                    }
-                    else
-                    {
-                        colunas = insereValor(tabela, colunas, esquema->nome, valor);
-                    }
-                }
-                else
-                {
-                    printf("ERROR: data type invalid to column '%s' of relation '%s' (expected: %c, received: %c).\n", esquema->nome, tabela->nome, esquema->tipo, getInsertedType(s_insert, esquema->nome, tabela));
-                    flag = 1;
-                }
-            }
-        }
-        else
+        if (!allColumnsExists(s_insert, tableStruct))
         {
             flag = 1;
+            goto skip;
+        }
+
+        for (schema = tableStruct->esquema; schema != NULL; schema = schema->next)
+        {
+            char schemaType = schema->tipo;
+            char insertedType = getInsertedType(s_insert, schema->nome, tableStruct);
+            char *value = getInsertedValue(s_insert, schema->nome, tableStruct);
+
+            int notNull = value != NULL && value != COLUNA_NULL;
+
+            // só calcula se valor não for nulo
+            int valueOutOfRange = (schemaType == TYPE_INTEGER) && notNull && integerValueOutOfRange(value);
+            int valueBiggerThanScheme = (schemaType == TYPE_STRING) && notNull && ((int)strlen(value) > schema->tam);
+            int invalidDate = (schemaType == TYPE_DATE && insertedType == TYPE_STRING) && !isValidDate(value);
+
+            if (!typesCompatible(schemaType, insertedType))
+            {
+                printf("ERROR: data type invalid to column '%s' of relation '%s' (expected: %c, received: %c).\n", schema->nome, tableStruct->nome, schemaType, getInsertedType(s_insert, schema->nome, tableStruct));
+                flag = 1;
+                continue;
+            }
+
+            if (valueOutOfRange)
+            {
+                printf("ERROR: integer value out of range for column \"%s\" (expected: %d to %d).\n", schema->nome, INT32_MIN, INT32_MAX);
+                flag = 1;
+                continue;
+            }
+            else if (valueBiggerThanScheme)
+            {
+                printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", schema->nome, schema->tam, (int)strlen(value));
+                flag = 1;
+                continue;
+            }
+
+            // Validação data, o 'isValidDate' já trata o erro que acontecer
+            if (invalidDate)
+            {
+                flag = 1;
+                continue;
+            }
+
+            columns = insereValor(tableStruct, columns, schema->nome, value);
         }
     }
     else
     {
-        if (s_insert->N == objeto.qtdCampos)
-        {
-            for (i = 0; i < objeto.qtdCampos; i++)
-            {
-
-                if (s_insert->type[i] == 'S' && tabela->esquema[i].tipo == 'C')
-                {
-                    s_insert->values[i][1] = '\0';
-                    s_insert->type[i] = 'C';
-                }
-
-                if (s_insert->type[i] == 'I' && tabela->esquema[i].tipo == 'D')
-                {
-                    s_insert->type[i] = 'D';
-                }
-
-                if (s_insert->type[i] == tabela->esquema[i].tipo)
-                {
-                    if (tabela->esquema[i].tipo == 'I' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && integerValueOutOfRange(s_insert->values[i]))
-                    {
-                        printf("ERROR: integer value out of range for column \"%s\" (expected: %d to %d).\n", tabela->esquema[i].nome, INT32_MIN, INT32_MAX);
-                        flag = 1;
-                    }
-                    else if (tabela->esquema[i].tipo == 'S' && s_insert->values[i] != NULL && s_insert->values[i] != COLUNA_NULL && (int)strlen(s_insert->values[i]) > tabela->esquema[i].tam)
-                    {
-                        printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", tabela->esquema[i].nome, tabela->esquema[i].tam, (int)strlen(s_insert->values[i]));
-                        flag = 1;
-                    }
-                    else
-                    {
-                        colunas = insereValor(tabela, colunas, tabela->esquema[i].nome, s_insert->values[i]);
-                    }
-                }
-                else
-                {
-                    printf("ERROR: data type invalid to column '%s' of relation '%s' (expected: %c, received: %c).\n", tabela->esquema[i].nome, tabela->nome, tabela->esquema[i].tipo, s_insert->type[i]);
-                    flag = 1;
-                }
-            }
-        }
-        else
+        if (s_insert->N != object.qtdCampos)
         {
             printf("ERROR: INSERT has more expressions than target columns.\n");
             flag = 1;
+            goto skip;
+        }
+
+        for (i = 0; i < object.qtdCampos; i++)
+        {
+            char *schemaName = tableStruct->esquema[i].nome;
+            char schemaType = tableStruct->esquema[i].tipo;
+            char insertedType = s_insert->type[i];
+            char *value = s_insert->values[i];
+
+            int notNull = value != NULL && value != COLUNA_NULL;
+
+            // só calcula se valor não for nulo
+            int valueOutOfRange = (schemaType == TYPE_INTEGER) && notNull && integerValueOutOfRange(value);
+            int valueBiggerThanScheme = (schemaType == TYPE_STRING) && notNull && ((int)strlen(value) > tableStruct->esquema[i].tam);
+
+            if (schemaType == TYPE_DOUBLE && insertedType == TYPE_INTEGER)
+            {
+                s_insert->type[i] = insertedType = TYPE_DOUBLE;
+            }
+            else if (schemaType == TYPE_CHAR && insertedType == TYPE_STRING)
+            {
+                s_insert->values[i][1] = '\0';
+                s_insert->type[i] = insertedType = TYPE_CHAR;
+            }
+            else if (schemaType == TYPE_DATE && insertedType == TYPE_STRING)
+            {
+                if (!isValidDate(value))
+                {
+                    flag = 1;
+                    continue;
+                }
+
+                s_insert->type[i] = insertedType = TYPE_DATE;
+            }
+            else if (schemaType != insertedType)
+            {
+                printf("ERROR: data type invalid to column '%s' of relation '%s' (expected: %c, received: %c).\n", schemaName, tableStruct->nome, tableStruct->esquema[i].tipo, s_insert->type[i]);
+                flag = 1;
+                continue;
+            }
+
+            if (valueOutOfRange)
+            {
+                printf("ERROR: integer value out of range for column \"%s\" (expected: %d to %d).\n", schemaName, INT32_MIN, INT32_MAX);
+                flag = 1;
+                continue;
+            }
+            else if (valueBiggerThanScheme)
+            {
+                printf("ERROR: value too long for column \"%s\" (max: %d, received: %d).\n", schemaName, tableStruct->esquema[i].tam, (int)strlen(s_insert->values[i]));
+                flag = 1;
+                continue;
+            }
+
+            columns = insereValor(tableStruct, columns, schemaName, value);
         }
     }
 
-    if (!flag && finalizaInsert(s_insert->objName, colunas, tamTupla(tabela->esquema, objeto)) == SUCCESS)
+skip:
+
+    if (!flag && finalizaInsert(s_insert->objName, columns, tamTupla(tableStruct->esquema, object)) == SUCCESS)
     {
         printf("INSERT 0 1\n");
         bm_printHeaderBufferPool();
     }
 
     // freeTp_table(&esquema, objeto.qtdCampos);
-    freeColumn(colunas);
-    freeTable(tabela);
+    freeColumn(columns);
+    freeTable(tableStruct);
 }
 
 // select * from t4;
@@ -915,6 +1008,62 @@ int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas)
     return 1;
 }
 
+static int ehColunaData(inf_where *iw, tp_table *colunas, int qtdColunas)
+{
+    if (iw->id != OBJETO)
+        return 0;
+    for (int j = 0; j < qtdColunas; j++)
+        if (strcmp((char *)iw->token, colunas[j].nome) == 0)
+            return colunas[j].tipo == TYPE_DATE;
+    return 0;
+}
+
+static int literalDataValida(inf_where *iw)
+{
+    char buf[TAMANHO_DATE + 1];
+    char *s = (char *)iw->token;
+    size_t n = strlen(s);
+
+    if (n >= 2 && s[0] == '\'' && s[n - 1] == '\'')
+    {
+        s++;
+        n -= 2;
+    }
+    if (n >= sizeof(buf))
+        return 0; 
+
+    memcpy(buf, s, n);
+    buf[n] = '\0';
+    return isValidDate(buf);
+}
+
+int validaDatasWhere(Lista *tok, tp_table *colunas, int qtdColunas)
+{
+    if (!tok)
+        return 1;
+
+    Nodo *ant = NULL;
+    for (Nodo *i = tok->prim; i; ant = i, i = i->prox)
+    {
+        inf_where *iw = (inf_where *)i->inf;
+        if (iw->id != RELACIONAL || !ant || !i->prox)
+            continue;
+
+        inf_where *esq = (inf_where *)ant->inf;
+        inf_where *dir = (inf_where *)i->prox->inf;
+        inf_where *literal = NULL;
+
+        if (ehColunaData(esq, colunas, qtdColunas) && dir->id == STRING)
+            literal = dir;      // data > '2001-01-01'
+        else if (ehColunaData(dir, colunas, qtdColunas) && esq->id == STRING)
+            literal = esq;      // '2001-01-01' < data
+
+        if (literal && !literalDataValida(literal))
+            return 0;
+    }
+    return 1;
+}
+
 void printConsulta(Lista *proj, Lista *result)
 {
     if (!result->tam)
@@ -927,7 +1076,7 @@ void printConsulta(Lista *proj, Lista *result)
     {
         inf_where *jw = (inf_where *)(j->inf);
 
-        if (jw->id == (int)'S')
+        if (jw->id == (int)'S' || jw->id == (int)'T')
             printf(" %-20s ", (char *)(i->inf));
         else
             printf(" %-10s ", (char *)(i->inf));
@@ -939,7 +1088,7 @@ void printConsulta(Lista *proj, Lista *result)
     for (Nodo *j = ((Lista *)(result->prim->inf))->prim; j; j = j->prox)
     {
         inf_where *jw = (inf_where *)(j->inf);
-        printf("%s", (jw->id == (int)'S') ? "----------------------" : "------------");
+        printf("%s", (jw->id == (int)'S' || jw->id == (int)'T') ? "----------------------" : "------------");
         if (j->prox)
             printf("+");
     }
@@ -954,12 +1103,12 @@ void printConsulta(Lista *proj, Lista *result)
 
             if (ij->token == COLUNA_NULL)
             {
-                if (ij->id == 'S')
+                if (ij->id == 'S' || ij->id == 'T')
                     printf(" %-20s ", "NULL");
                 else
                     printf(" %-10s ", "NULL");
             }
-            else if (ij->id == 'S')
+            else if (ij->id == 'S' || ij->id == 'T')
                 printf(" %-20s ", (char *)ij->token);
             else if (ij->id == 'I')
             {
@@ -996,7 +1145,7 @@ void adcResultado(Lista *resultado, tupla *tuple, int *indiceProj, int qtdColuna
 
         if (c->valorCampo == (void *)COLUNA_NULL)
             nw->token = COLUNA_NULL;
-        else if (c->tipoCampo == 'S')
+        else if (c->tipoCampo == 'S' || c->tipoCampo == 'T')
         {
             char *str = uffslloc(sizeof(char) * strlen(c->valorCampo));
             str[0] = '\0';
@@ -1104,7 +1253,7 @@ char identificaTipoValor(char *valor)
         return 'N'; // NULL
 
     if (strcmp(valor, "-") == 0)
-    return 'S';
+        return 'S';
 
     // Verifica se é um único caractere não-numérico
     if (strlen(valor) == 1 && !isdigit(valor[0]) && valor[0] != '-')
@@ -1247,6 +1396,13 @@ int validaTypesUpdate(inf_query *query, tp_table *esquema, struct fs_objects obj
             return 0;
         }
 
+        if (expectedType == 'T' && !isValidDate(newValue))
+        {
+            printf("ERROR: invalid date for column \"%s\".\n",
+                   columnName);
+            return 0;
+        }
+
         colNode = colNode->prox;
         valNode = valNode->prox;
     }
@@ -1344,6 +1500,7 @@ void op_update(Lista *toUpdateTuples, inf_query *query)
 
 Lista *handleTableOperation(inf_query *query, char tipo)
 {
+
     tp_table *esquema;
     // tp_pagina* bufferpoll;
     struct fs_objects objeto;
@@ -1375,6 +1532,11 @@ Lista *handleTableOperation(inf_query *query, char tipo)
     {
         return NULL;
     }
+
+    if (!validaDatasWhere(query->tok, esquema, objeto.qtdCampos)) {
+        return NULL;
+    }
+
     int k;
     PageResult *pagina;
     Lista *resultado = novaLista(NULL);
@@ -1427,7 +1589,6 @@ Lista *handleTableOperation(inf_query *query, char tipo)
                 SUCCESS,
                 ERRO_REMOVER_ARQUIVO_SCHEMA
    ---------------------------------------------------------------------------------------------*/
-
 int procuraSchemaArquivo(struct fs_objects objeto)
 {
     FILE *schema, *newSchema;
@@ -1527,7 +1688,6 @@ int procuraSchemaArquivo(struct fs_objects objeto)
                 ERRO_REMOVER_ARQUIVO_SCHEMA,
                 ERRO_LEITURA_DADOS.
    ---------------------------------------------------------------------------------------------*/
-
 int excluirTabela(char *nomeTabela)
 {
     struct fs_objects objeto, objeto1;
@@ -1643,7 +1803,6 @@ int excluirTabela(char *nomeTabela)
     return SUCCESS;
 }
 
-/////
 int verifyFieldName(char **fieldName, int N)
 {
     int i, j;
@@ -1681,6 +1840,7 @@ void createTable(rc_insert *t)
 
     strncpylower(tableName, t->objName, TAMANHO_NOME_TABELA);
     strcat(tableName, ".dat\0"); // tableName.dat
+
     if (existeArquivo(tableName))
     {
         printf("ERROR: table already exist\n");
@@ -1689,41 +1849,61 @@ void createTable(rc_insert *t)
 
     table *tab = NULL;
     tab = iniciaTabela(t->objName); // cria a tabela
+
     if (0 == verifyFieldName(t->columnName, t->N))
     {
         freeTable(tab);
         return;
     }
+
     int i;
     int PKcount = 0;
+
     for (i = 0; i < t->N; i++)
     {
+        char tableType = t->type[i];
+        char *columnName = t->columnName[i];
+        int attribute = t->attribute[i];
+        char *value = t->values[i];
 
-        if (t->type[i] == 'S')
+        switch (tableType)
         {
-            size = atoi(t->values[i]);
+        case TYPE_INTEGER:
+            size = sizeof(int);
+            break;
+        case TYPE_DOUBLE:
+            size = sizeof(double);
+            break;
+        case TYPE_CHAR:
+            size = sizeof(char);
+            break;
+        case TYPE_STRING:
+            size = atoi(value);
+
             if (size <= 0)
             {
-                printf("ERROR: invalid size for column \"%s\": VARCHAR size must be a positive integer\n", t->columnName[i]);
+                printf("ERROR: invalid size for column \"%s\": VARCHAR size must be a positive integer\n", columnName);
                 freeTable(tab);
                 return;
             }
 
             if (size > BLOCK_SIZE)
             {
-                printf("ERROR: invalid size for column \"%s\": VARCHAR size exceeds memory limit\n", t->columnName[i]);
+                printf("ERROR: invalid size for column \"%s\": VARCHAR size exceeds memory limit\n", columnName);
                 freeTable(tab);
                 return;
             }
+
+            break;
+        case TYPE_DATE:
+            size = TAMANHO_DATE;
+            break;
+        default:
+            break;
         }
-        else if (t->type[i] == 'I')
-            size = sizeof(int);
-        else if (t->type[i] == 'D')
-            size = sizeof(double);
-        else if (t->type[i] == 'C')
-            size = sizeof(char);
 
         tupleSize += size; // valor do size
+
         if (tupleSize > BLOCK_SIZE)
         { // validação para não exceder o limite da tupla
             printf("ERROR: invalid size %d, size exceeds memory limit of %d\n", tupleSize, BLOCK_SIZE);
@@ -1731,8 +1911,15 @@ void createTable(rc_insert *t)
             return;
         }
 
-        if (t->attribute[i] == PK)
+        if (attribute != FK)
         {
+            strcpy(fkTable, "");
+            strcpy(fkColumn, "");
+        }
+
+        switch (attribute)
+        {
+        case PK:
             PKcount++;
             if (PKcount > 1)
             {
@@ -1740,21 +1927,20 @@ void createTable(rc_insert *t)
                 freeTable(tab);
                 return;
             }
-        }
 
-        if (t->attribute[i] == FK)
-        {
+            break;
+        case FK:
             strncpylower(fkTable, t->fkTable[i], TAMANHO_NOME_TABELA);
             codFK = 1;
             strncpylower(fkColumn, t->fkColumn[i], TAMANHO_NOME_CAMPO);
-        }
-        else
-        {
-            strcpy(fkTable, "");
-            strcpy(fkColumn, "");
+
+            break;
+        default:
+            break;
         }
 
-        tab = adicionaCampo(tab, t->columnName[i], t->type[i], size, t->attribute[i], fkTable, fkColumn, codFK);
+        tab = adicionaCampo(tab, columnName, tableType, size, attribute, fkTable, fkColumn, codFK);
+
         if ((objcmp(fkTable, "") != 0) || (objcmp(fkColumn, "") != 0))
         {
             if (verifyFK(fkTable, fkColumn) == 0)
@@ -1849,5 +2035,3 @@ void createIndex(rc_insert *t)
     adicionaBT(t->objName, t->columnName[0]);
     printf("CREATE INDEX\n");
 }
-
-///////

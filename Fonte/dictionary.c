@@ -835,7 +835,7 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
     // cd /home/uffs/uffsdb/Fonte && make clean && make 2>&1
     // adicionamos isso:
     int nTam;
-    if (tipo == 'S')
+    if (tipo == TYPE_STRING || tipo == TYPE_DATE)
     {
         // printf("é string");
         nTam = tam;
@@ -843,7 +843,7 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
     else
     {
         // printf("não string");
-        if (tipo == 'I')
+        if (tipo == TYPE_INTEGER)
         {
             // printf("inteiro");
             long ajuda = (long)strtol(valorCampo, NULL, 10);
@@ -880,7 +880,7 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
 
     n = strlen(valorCampo);
 
-    if (tipo == 'C')
+    if (tipo == TYPE_CHAR)
     {
         nTam = n;
     }
@@ -890,7 +890,7 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
     {
         return ERRO_DE_ALOCACAO;
     }
-    if (tipo == 'S' && n > tam)
+    if (tipo == TYPE_STRING && n > tam)
     {
         n = tam;
         printf("WARNING: value of column \"%s\" exceeded the size limit and was truncated.\n", nomeCampo);
@@ -899,7 +899,7 @@ column *insereValor(table *tab, column *c, char *nomeCampo, char *valorCampo)
     strncpy(e->valorCampo, valorCampo, n);
     e->valorCampo[n] = '\0';
 
-    if (tipo == 'I')
+    if (tipo == TYPE_INTEGER)
     {
         sprintf(e->valorCampo, "%d", atoi(e->valorCampo));
     }
@@ -1042,13 +1042,15 @@ void printTable(char *tbl)
 
             printf("  %-17s |", tab3[l].nome);
 
-            if (tab3[l].tipo == 'S')
+            if (tab3[l].tipo == TYPE_STRING)
                 printf(" %-8s(%d) |", " varchar", tab3[l].tam);
-            else if (tab3[l].tipo == 'I')
+            else if (tab3[l].tipo == TYPE_DATE) 
+                printf(" %-10s   |", " date");
+            else if (tab3[l].tipo == TYPE_INTEGER)
                 printf(" %-10s   |", " integer");
-            else if (tab3[l].tipo == 'C')
+            else if (tab3[l].tipo == TYPE_CHAR)
                 printf(" %-10s   |", " char");
-            else if (tab3[l].tipo == 'D')
+            else if (tab3[l].tipo == TYPE_DOUBLE)
                 printf(" %-10s   |", " double");
 
             printf(" %-10s ", (tab3[l].chave == PK || tab3[l].chave == FK) ? "not null" : "null");

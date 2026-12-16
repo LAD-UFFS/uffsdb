@@ -1,7 +1,15 @@
 #pragma once
 
 #define BLOCK_SIZE 8192 // limite em bytes do tamanho do blocos
-#define FMACROS 0        // flag para identificar se macros.h já foi incluída
+#define FMACROS 0       // flag para identificar se macros.h já foi incluída
+
+// TIPOS
+#define TYPE_INTEGER 'I'
+#define TYPE_DOUBLE 'D'
+#define TYPE_CHAR 'C'
+#define TYPE_STRING 'S'
+#define TYPE_DATE 'T' // Escolhido 'T' por conta de 'D' estar sendo usado e para poder fazer associação a 'time'
+
 // TRATAMENTO DE ERROS
 // ERROS inteiros
 #define SUCCESS 0
@@ -28,9 +36,10 @@
 #define ERRO_LEITURA_DADOS_DELETADOS -20
 #define ERRO_INDEX_NULL -21
 #define ERRO_LEITURA_DADOS_ATUALIZADOS -22
+#define ERRO_NO_TIPO_DATE -23
+#define ERRO_TIPO_NAO_COMPATIVEL -24
 
 // ERROS ponteiro
-
 #define ERRO_NAO_INSERIR_EM_NOT_NULL -20
 #define ERRO_DE_ALOCACAO NULL
 #define ERRO_ABRIR_ESQUEMA NULL
@@ -49,14 +58,15 @@
 #define FK 2
 #define BT 3
 ////
-#define SIZE 1024                    // Tamanho da página.
-#define PAGES 256                    // Número de páginas.
+#define SIZE 1024 // Tamanho da página.
+#define PAGES 256 // Número de páginas.
 
 #define TAMANHO_NOME_CAMPO 40      // Tamanho do nome dos campos de uma tabela.
 #define TAMANHO_NOME_CONSTRAINT 40 // Tamanho do nome da constraint.
 #define TAMANHO_NOME_TABELA 20     // Tamanho do nome da tabela.
 #define TAMANHO_NOME_ARQUIVO 20    // Tamanho do nome do arquivo.
 #define TAMANHO_NOME_INDICE 40     // Tamanho do nome do arquivo de indice.
+#define TAMANHO_DATE 11            // 11 por conta do terminador no disco
 #define QTD_DB 100
 #define LEN_DB_NAME 20
 #define LEN_DB_NAME_IO (LEN_DB_NAME << 1)

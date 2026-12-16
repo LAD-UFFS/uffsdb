@@ -10,7 +10,8 @@ void insert(rc_insert *);
 int allColumnsExists(rc_insert *, table *);
 char getInsertedType(rc_insert *, char *c, table *);
 char *getInsertedValue(rc_insert *, char *, table *);
-int typesCompatible(char , char);
+int typesCompatible(char, char);
+
 /*
     Esta função finaliza a inserção de valores em uma tabela. Assume que o usuário entrou com todos
     os campos de uma tupla completa.
@@ -109,10 +110,9 @@ tp_table *abreTabela(char *, struct fs_objects *, tp_table **);
  */
 void createTable(rc_insert *);
 
-
 /*
   Objetivo: Verificar se a projeção feita no insert é válida
-  Parametros: Uma lista com a projeção, 
+  Parametros: Uma lista com a projeção,
               um ponteiro para a esquema da tabela,
               um inteiro dizendo a quantidade de colunas
               e um ponteiro para uma lista char.
@@ -122,20 +122,27 @@ void createTable(rc_insert *);
           possui 0 se a coluna i pertence a projecao
           possui 1 caso contrário.
 */
-int validaProj(Lista *,tp_table *,int,int *);
+int validaProj(Lista *, tp_table *, int, int *);
 
 /*
   Verifica se na clausula where esta sendo utilizado
   alguma coluna que não é da tabela.
 */
-int validaColsWhere(Lista *tok,tp_table *colunas,int qtdColunas);
+int validaColsWhere(Lista *tok, tp_table *colunas, int qtdColunas);
+
+/*
+  Verica se é uma data válida na clausula where
+*/
+int ehColunaData(inf_where *iw, tp_table *colunas, int qtdColunas);
+int literalDataValida(inf_where *iw);
+int validaDatasWhere(Lista *tok, tp_table *colunas, int qtdColunas);
 
 /*
   Memsma coisa que novoResWhere somente para string.
 */
-inf_where *novoTokenWhere(char *str,int id);
+inf_where *novoTokenWhere(char *str, int id);
 
-void printConsulta(Lista *p,Lista *l);
+void printConsulta(Lista *p, Lista *l);
 
 /*
   Retorna: ponteiro struct inf_where,
@@ -143,9 +150,9 @@ void printConsulta(Lista *p,Lista *l);
   onde tk é uma regiao qualquer da memória,
   id é um identificador de tipo de dado qualquer presente em Expressao.h
 */
-inf_where *novoResWhere(void *tk,int id);
+inf_where *novoResWhere(void *tk, int id);
 
 ////
-int verifyFieldName(char **, int );
+int verifyFieldName(char **, int);
 ////
 int verifyFK(char *, char *);
